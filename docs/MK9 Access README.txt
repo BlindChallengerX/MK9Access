@@ -357,6 +357,20 @@ falling notes mean they left it, and three quick high notes mean the light has
 moved. Hits land while they are in the light: keep them there or wait for the
 light to come to them.
 
+Challenge 40, Healing Light, and challenge 278, Seek The Warmth: here the light
+heals you (in Seek The Warmth you lose health outside it). The same shimmer
+plays from where the light is, but it follows you: it rises as you get nearer,
+and the two rising or falling notes mean you stepped into or out of the light.
+
+Challenge 33, Pulling My Strings, and other challenges with button prompts:
+each button is read as it appears ("front kick", "flip stance"). A short chime
+answers each right press, a little higher each time.
+
+Challenges with a task list read the whole list when it appears ("Tasks: Leg
+Hits 0 of 5. Jump Kicks Landed 0 of 8. Defeat Opponent."), then each step as it
+counts up ("Hit Goro 3 of 10"). In challenge 286, Puppet Master, the motion to
+do is read ("Mind Control: back, forward, front kick").
+
 Fatality challenges ("Perform the displayed Fatality Input") read the input,
 and the fatality you perform is named and described as in any fight. After a
 challenge's Success or Failure the distance cue stays quiet behind the

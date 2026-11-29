@@ -20,7 +20,7 @@ def finishes():
 for rnd in range(3):
     n0 = finishes()
     obj = mk9.g32(0x833C6C54 + 0xC8C + 0xDF4)
-    cmd.cmd('poke %x 3c23d70a' % (obj + 0x78C0), wait=0.2)
+    cmd.cmd('poke %x 0x3c23d70a' % (obj + 0x78C0), wait=0.2)
     t = time.time()
     while time.time() - t < 10 and finishes() == n0:
         mk9.key('u', check=False); mk9.key('i', check=False)

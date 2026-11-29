@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "rex_mod.h"
 
-#define MOD_VERSION "1.0.19"
+#define MOD_VERSION "1.0.20"
 
 extern wchar_t g_game_dir[MAX_PATH];   /* folder of mk9.exe, with trailing backslash */
 extern wchar_t g_mod_dir[MAX_PATH];    /* g_game_dir + "MK9Access\" */
@@ -176,6 +176,9 @@ int fight_quiet(void);                   /* a fight is on: the screen reader sta
 /* towerlight.c: Challenge Tower "Ancestral Light": where the light is and whether the opponent stands in it */
 void light_lookup(const char *name, uint32_t script);   /* game thread: a script function looked up by name */
 void light_reset(void);
+void menu_lookup_name(const char *n);    /* game thread: RE log of tower script lookups (menudebug) */
+int tower_qte(void);
+void tower_qte_success(void);           /* a button prompt was answered right: chime */                     /* a Challenge Tower button-prompt challenge is running */
 void light_poll(float mx, float ox, float vol);
 void light_quiet(void);
 /* minigame.c: Test Your Might / Strike meter tones, Test Your Sight tracking */

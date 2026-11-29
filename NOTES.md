@@ -1075,3 +1075,43 @@ child powershell (__PSLockdownPolicy had no effect here); the in-session CLM run
 First-install fixes (section above) + README install text. Commit 675f9bf, GitHub v1.0.19 (1529 files, Defender clean);
 a fresh "[Ally]" folder from the published zip installed the port through launch.cmd, and a 1.0.18 folder self-updated
 to 1.0.19 from GitHub (new launch.cmd arrived). Zip recycled after upload.
+
+## Challenge Tower audit (2026-11-29, user: "challenge 33 is not read" + "look for more like it")
+Guide used for the list of special challenges: accessiblegaming.wiki MortalKombat/MK9ChallengeTowerGuide (all 300).
+- RE tool: with menudebug on, every script function the game looks up by name in a tower session is logged once as
+  `SCRIPT <name>` (menu.c menu_lookup_name, from fatality.c's lookup hook 82A10380). The challenge's entry function is
+  looked up right after `mission_init` (`pulling_my_strings`, `healing_light_mission`, `ancestral_light_mission`):
+  that is the clean way to know which challenge runs. Its helpers (p_cone_mover, p_pulling_my_strings_qte) are mostly
+  called directly, not by name. Script names per tower block: python over work\tower_unpack (lowercase identifiers).
+- 33 Pulling My Strings (Kano vs Quan Chi, "Perform 5 of the displayed commands"): one button at a time on the practice
+  HUD: SetText practiceHUD InfoBar text "[FK]" + InfoBar On, then a lone [TutorialMissions] "[FK]" Localize; a new one
+  every 2 s, shown about 1 s; a right press plays `TaskSuccess` on the prompt clip (and the next comes 2.5 s after), a
+  wrong one just closes the prompt; about 10 prompts, then Failure if fewer than 5. The mod dropped lone
+  [TutorialMissions] lookups (training display refresh). Now, when the entry function was `pulling_my_strings` or
+  `puppet_master*` (towerlight.c tower_qte), the button is said at once ("front kick", "flip stance" = [L2], "tag",
+  "throw", "block") past the fight silence, and TaskSuccess plays a two-note chime climbing C6 D6 E6 G6 C7.
+  Verified by bot (tools/tower_qte.py): 5 of 5 answered from speech alone -> Success, 200 koins; --wrong -> Failure.
+- 40 Healing Light: light cue now follows the player (kind 2 in towerlight.c), spot at data + 0x160. Bot saw
+  "me in the light (47 from it)" / "out (165)". Heal radius measured (tools/tower_heal.py, health poked to 0.6): health
+  rose at 1-142 from the spot, so 29's 115 in / 130 out margins hold.
+- `poke ADDR VALUE` reads VALUE with strtoul base 0: hex needs 0x (`poke 833d1d8c 0x7a120`). Without it "3f19999a"
+  writes 3 (a dead fighter) and "7a120" writes 7 koins. tower_heal.py / tower_fatality.py fixed 2026-11-29.
+- 278 Seek The Warmth (kind 3, `seek_the_warmth*`): spot at data + 0x154 (shine + 0x15C); bot healed at 0-130, never
+  at 144+; cue in/out verified in the log. Its hint adds "Outside it you lose health."
+- tools: tower_skip.py N [--here] [--noplay] skips with test koins (poke 833d1d8c/833d1d90 for more); after a mod
+  hot-reload g_tower_session is 0 until a tower card is shown again (Return To Tower, move the card).
+- Task lists (Puppet Master "Hit Goro 0/10", Low High "Leg Hits 0/5" + "Jump Kicks Landed 0/8" + "Defeat Opponent",
+  and every challenge with a checklist): SetVariable `listHUD.listN.task.varText`; a finished item loses its count and
+  plays `listHUD.listN.gotoAndPlay check`. Before, only the names ([TowerMission] *_TASK_ITEM) were said, never the
+  targets or progress. Now (menu.c stop 6): the built list is said once as "Tasks: Leg Hits 0 of 5. Jump Kicks Landed 0
+  of 8. Defeat Opponent." (the *_TASK_ITEM lookups are dropped), and each count rise as "Hit Goro 3 of 10", past the
+  fight silence. Verified: 286 counts 1-9, then "Mind Control: back, forward, front kick", the bot did the motion from
+  speech -> Success (tools/tower_puppet.py); 277 list read (the bot landed no leg hits, so its counts are unseen).
+- 287 Mirror Realm: "Your controls have been mirrored" is read in the objective; nothing more needed.
+- Still to check (visual-only by the guide; not run yet): falling hazards 51 Rain Of Ice, 100 Meteor Kombat, 212 Total
+  Chaos, 242 Shokan Inquisition, 262 Brother On Brother, 297 Lock On (missile marks), 92 Storm Front, 117 Power Up
+  (items to catch); floors 141 Magnetic, 154 Home Team (exploding), 176 Floor Of Flame; colour states 152 Together
+  Forever (Smoke red), 209 Orange You Glad (blue/orange Shao Kahn), 219 Red Light Green Light, 221 Lord Of The
+  Netherrealm (red zombies explode), 281 Rock Your World (eyes glow); bucket throws 61 Carnage Carnival, 265 Grenade
+  Toss; darkness 143; Test Your Sight cups/skulls tables (42, 102, 192, 246, 270...). Script names per challenge are in
+  work\tower_unpack (e.g. orange_you_glad_i_came_proc, p_carnage_carnival_bucket_manager, p_lightning_storm).

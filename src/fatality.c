@@ -81,6 +81,7 @@ static void h_lookup(PPCContext *ctx, uint8_t *base) {
         }
         n[k] = 0;
         light_lookup(n, scr);
+        menu_lookup_name(n);
         static const char suf[] = "CinemaPostLoadCallback";
         size_t ls = sizeof suf - 1;
         /* stage fatalities: "BgndFatality1CinemaPostLoadCallbackWithAttacker" (the suffix dropped here) */

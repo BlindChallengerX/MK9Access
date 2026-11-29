@@ -396,6 +396,16 @@ static void h_setvar(PPCContext *ctx, uint8_t *base) {
             e->t = GetTickCount();
             g_fq_w++;
         }
+        /* Challenge Tower task list ("listHUD.list5.task.varText" = "Hit Goro 1/10"): said by the menu thread (stop 6) */
+        if (!strncmp(p, "listHUD.list", 12) && strstr(p, ".task.varText") && t[0]) {
+            FocusEv *e = &g_fq[g_fq_w % FQ];
+            e->holder = h;
+            snprintf(e->target, sizeof e->target, "%.95s", t);
+            snprintf(e->arg, sizeof e->arg, "%.*s", (int)(strstr(p, ".task") - p - 12), p + 12);
+            e->stop = 6;
+            e->t = GetTickCount();
+            g_fq_w++;
+        }
         LeaveCriticalSection(&g_clock);
         InterlockedDecrement(&g_inflight);
     }
@@ -749,6 +759,23 @@ static DWORD g_tower_evt_t;            /* last Challenge Tower card event: the t
  * the game looks them up too, and "Damage Boost" or "Blocking Disabled" out of nowhere
  * is noise. Cleared when the main menu list is built ([MainMenu] ChallengeTower). */
 static int g_tower_session;
+static char g_task_list[400];          /* a tower task list being built, said whole once it settles */
+static int g_task_zero;
+static DWORD g_task_t;
+
+/* RE (menudebug on): each script function the game looks up by name in a Challenge Tower session, logged once
+ * ("SCRIPT p_pulling_my_strings_qte"): shows which of a challenge's scripts run and when. Game thread. */
+void menu_lookup_name(const char *n) {
+    static char seen[1024][48];
+    if (!g_debug || !g_tower_session || !n[0]) return;
+    uint32_t h = 2166136261u;
+    for (const char *c = n; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+    for (int i = 0; i < 1024; i++) {
+        char *e = seen[(h + i) & 1023];
+        if (!e[0]) { snprintf(e, 48, "%s", n); log_line("SCRIPT %s", n); return; }
+        if (!strncmp(e, n, 47)) return;
+    }
+}
 
 /* "sonya" -> "Sonya Blade" (the character select name), "jax_f" -> "Jax", "zombie" -> "Zombie" */
 static void tower_char_name(const char *img, char *out, size_t cap) {
@@ -1491,6 +1518,31 @@ static void on_focus_event(FocusEv *e) {
         if (GetTickCount() - g_dis_t > 400) g_dis_n = 0;
         g_dis_n++; g_dis_t = GetTickCount();
     }
+    if (e->stop == 6) {                       /* Challenge Tower task list ("Leg Hits 0/5", "Hit Goro 1/10") */
+        static char last[8][96];
+        int slot = atoi(e->arg) & 7;
+        if (!g_tower_session) return;
+        const char *sl = strrchr(e->target, '/');
+        const char *n = sl; while (n && n > e->target && n[-1] >= '0' && n[-1] <= '9') n--;
+        int has = sl && n != sl, done = has ? atoi(n) : 0, need = has ? atoi(sl + 1) : 0;
+        char name[96], msg[128];
+        snprintf(name, sizeof name, "%.*s", has ? (int)(n - e->target) : (int)strlen(e->target), e->target);
+        size_t k = strlen(name); while (k && name[k - 1] == ' ') name[--k] = 0;
+        if (has) snprintf(msg, sizeof msg, "%s %d of %d", name, done, need); else snprintf(msg, sizeof msg, "%s", name);
+        if (!has || done == 0) {              /* the list being built: collected, said as one "Tasks: ..." in menu_poll */
+            snprintf(last[slot], sizeof last[slot], "%s", e->target);
+            size_t l = strlen(g_task_list);
+            if (l + strlen(msg) + 3 < sizeof g_task_list) { if (l) strcat(g_task_list, ". "); strcat(g_task_list, msg); }
+            if (has) g_task_zero = 1;
+            g_task_t = GetTickCount();
+            return;
+        }
+        if (!strcmp(last[slot], e->target)) return;
+        snprintf(last[slot], sizeof last[slot], "%s", e->target);
+        log_line("tower: task %s", msg);
+        int was = speech_force(1); say(msg, NULL); speech_force(was);   /* needed mid-fight */
+        return;
+    }
     size_t tl0 = strlen(e->target);
     if (e->stop == 2) { ml_highlight(atoi(e->arg), e->t); return; }   /* said once the move's events are in */
     if (preset_event(e)) return;
@@ -1513,6 +1565,8 @@ static void on_focus_event(FocusEv *e) {
         return;
     }
     if (slot_event(e)) return;
+    /* button-prompt challenge: the prompt clip plays TaskSuccess when the shown button was pressed */
+    if (!e->target[0] && !_stricmp(e->arg, "TaskSuccess") && tower_qte()) { tower_qte_success(); return; }
     /* challenge / minigame result (Challenge Tower, Test Your Might, Sight, Strike) */
     if (!strcmp(e->target, "practiceHUD") && (!_stricmp(e->arg, "Success") || !_stricmp(e->arg, "Failure"))) {
         fight_hold(); say(e->arg, NULL); mg_sight(4); return;   /* hold first: the result speaks past the fight silence */
@@ -1947,6 +2001,7 @@ static void on_group(LocCall *g, int n) {
                     continue;
                 }
                 if (_stricmp(g[i].sec, "TowerMission") && _stricmp(g[i].sec, "TowerIcons")) continue;
+                if (ends_with(g[i].key, "_TASK_ITEM")) continue;   /* task list names: said with their counts (stop 6) */
                 tidy(g[i].val, t, sizeof t);
                 if (!t[0] || strstr(text, t)) continue;
                 if (text[0]) {
@@ -1970,6 +2025,18 @@ static void on_group(LocCall *g, int n) {
                 speech_force(was);
                 last_t = now;
                 busy_until = (queue && (LONG)(busy_until - now) > 0 ? busy_until : now) + (DWORD)(strlen(text) * 55);
+                g_focus_holder = 0;
+            }
+            return;
+        }
+        /* Button-prompt challenges (33 Pulling My Strings, 286 Puppet Master): one button at a time on the practice
+         * HUD for about a second, a new one every 2 s, each a lone [TutorialMissions] "[FK]" lookup. Said at once,
+         * cutting the last one off, and past the fight silence. */
+        if (!in_menu && tut && tut == n && g_tower_session && tower_qte()) {
+            char inp[120] = "";
+            if (g[n - 1].val[0] == '[') ml_spoken(g[n - 1].val, inp, sizeof inp);
+            if (inp[0]) {
+                int was = speech_force(1); say(inp, NULL); speech_force(was);
                 g_focus_holder = 0;
             }
             return;
@@ -2147,6 +2214,15 @@ void menu_poll(void) {
     preset_poll();
     ml_say_pending();
     if (g_tower_pfx[0] && GetTickCount() - g_tower_t >= 500) { tower_say_card(); g_tower_pfx[0] = 0; }
+    if (g_task_list[0] && GetTickCount() - g_task_t >= 150) {
+        /* only a fresh list (an item at 0 of N) is news; a lone finished item without a count is the tick off */
+        if (g_task_zero) {
+            char msg[420]; snprintf(msg, sizeof msg, "Tasks: %s.", g_task_list);
+            log_line("tower: %s", msg);
+            int was = speech_force(1); say(msg, NULL); speech_force(was);
+        }
+        g_task_list[0] = 0; g_task_zero = 0;
+    }
     if (g_krypt_ping_t && (LONG)(GetTickCount() - g_krypt_ping_t) >= 0) {
         g_krypt_ping_t = 0;
         if (g_krypt_pings_on && g_krypt_locked) krypt_pings();
