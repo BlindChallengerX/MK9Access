@@ -1143,3 +1143,8 @@ Fixed in mk9update.ps1 + mod:
 Tested: restart mid-install (game B + DLLs held open) -> "the game was started again", status ready, installed 2.9 s
 after B closed; write-denied install.ps1 -> "failed 1.0.21 denied", plugin put back; real game with installing.lock held
 8 s -> core loaded 0.2 s after release. Players on 1.0.20 and older still run the old updater for the step to 1.0.21.
+
+## 1.0.21 released 2026-11-29
+The update install fix above. Commit 39ea2d4, GitHub v1.0.21 (1529 files, Defender clean); a 1.0.20 scratch folder
+self-updated from GitHub (old updater, so all 1529 files copied; settings.txt kept; new mk9update.ps1 in place).
+Zip recycled after upload.
