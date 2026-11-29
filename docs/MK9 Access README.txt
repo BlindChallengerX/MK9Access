@@ -458,6 +458,12 @@ you close the game." The next time you start, you hear "Game updated to
 version X" or "MK9 Access updated to version X." Your settings, saves and
 keys are kept. The updater's log is MK9Access\update.log.
 
+Installing takes a moment after the game closes. If you start the game again
+before it is done, nothing breaks: the update waits and installs the next
+time you close the game. If an update really cannot be installed, the mod
+says why at the next start (for example a security program blocked a file)
+and tries again when you close the game.
+
 
 10. KNOWN LIMITS
 

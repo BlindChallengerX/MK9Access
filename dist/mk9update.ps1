@@ -12,7 +12,10 @@
 #      Both files are read and spoken by the mod.
 #   3. waits until the game (every mk9.exe from this folder) has closed, then
 #      copies the new files over the game folder (port first, then the mod) and
-#      writes "applied X.Y.Z" (said on the next start) or "failed X.Y.Z".
+#      writes "applied X.Y.Z" (said on the next start) or "failed X.Y.Z <reason>".
+#      Only changed files are copied (same size + time as installed = unchanged).
+#      If the game is started again before the copy finished, the copied files
+#      are put back and it installs when that game closes (no "failed").
 # Without -WaitPid (run by hand with the game closed) it installs at once. Without
 # -ModVersion the mod version is read from plugins\mk9access.dll (its VERSIONINFO).
 #
@@ -167,45 +170,104 @@ function Get-Pending($c) {
     }
 }
 
-# Step 3 for one component, with the game closed. Returns $true when installed.
+# Why a copy failed, as one word for the status file (the mod speaks it): inuse, denied, virus, disk, other.
+function Get-FailReason($err) {
+    $e = $err
+    if ($e -is [Management.Automation.ErrorRecord]) { $e = $e.Exception }
+    while ($e.InnerException) { $e = $e.InnerException }          # [IO.File]::Copy errors arrive wrapped
+    switch ($e.HResult) {
+        -2147024864 { return 'inuse' }      # 0x80070020 sharing violation: the game (or another program) has it open
+        -2147024863 { return 'inuse' }      # 0x80070021 lock violation
+        -2147024891 { if (Test-GameRunning) { return 'inuse' }; return 'denied' }   # 0x80070005 access denied
+        -2147024671 { return 'virus' }      # 0x800700E1 ERROR_VIRUS_INFECTED: a security program blocked the file
+        -2147024670 { return 'virus' }      # 0x800700E2 ERROR_VIRUS_DELETED
+        -2147024784 { return 'disk' }       # 0x80070070 disk full
+        -2147024857 { return 'disk' }       # 0x80070027 handle disk full
+    }
+    return 'other'
+}
+
+# One file copy. A lock that goes away by itself (a virus scan of the new file, Windows still closing the game)
+# gets a few more tries; a lock that stays is reported. Returns $null or the error record.
+function Copy-WithRetry($from, $to) {
+    for ($i = 0; ; $i++) {
+        try {
+            if (Test-Path -LiteralPath $to) {
+                $t = Get-Item -LiteralPath $to -Force
+                if ($t.IsReadOnly) { $t.IsReadOnly = $false }
+            }
+            [IO.File]::Copy($from, $to, $true)                       # keeps the file time (used to skip unchanged files)
+            return $null
+        } catch {
+            if ($i -ge 4 -or (Get-FailReason $_) -ne 'inuse') { return $_ }
+            Start-Sleep -Milliseconds 700
+        }
+    }
+}
+
+# Step 3 for one component, with the game closed. Returns 'ok', 'inuse' (the game was started again before it
+# finished: everything put back, try again when it closes) or 'failed'.
+# Only files that changed are copied: the same size and time as the installed file means the release left it alone
+# (unchanged files keep their time from build to build). That keeps the copy to a moment instead of 1500 files, so
+# a player who starts the game again right away is very unlikely to catch it halfway.
 function Install-Pending($c, $root) {
     $copied = New-Object System.Collections.Generic.List[string]
+    $relPath = $null
+    $why = $null; $reason = 'other'
+    if (Test-Path -LiteralPath $c.Backup) { Remove-Item -LiteralPath $c.Backup -Recurse -Force -ErrorAction SilentlyContinue }
     try {
-        # mk9.exe / the plugin first: if it is still locked nothing else has been touched yet.
-        $first = Split-Path -Leaf $c.Marker
-        $items = Get-ChildItem -LiteralPath $root -Recurse -File | Sort-Object { if ($_.Name -ieq $first) { 0 } else { 1 } }
+        # mk9.exe / the plugin first: if it is still locked nothing else has been touched yet. (By its path:
+        # MK9Access\MK9Access.dll has the plugin's name too.)
+        $first = Join-Path $root $c.Marker
+        $items = Get-ChildItem -LiteralPath $root -Recurse -File | Sort-Object { if ($_.FullName -ieq $first) { 0 } else { 1 } }
         foreach ($f in $items) {
             $relPath = $f.FullName.Substring($root.Length).TrimStart('\')
             $target = Join-Path $GameDir $relPath
             if (($c.Keep -contains $relPath) -and (Test-Path -LiteralPath $target)) { continue }   # a first install takes the port's mk9.toml
             if (Test-Path -LiteralPath $target) {
+                $t = Get-Item -LiteralPath $target -Force
+                if ($t.Length -eq $f.Length -and $t.LastWriteTimeUtc -eq $f.LastWriteTimeUtc) { continue }   # unchanged
                 $b = Join-Path $c.Backup $relPath
                 New-Item -ItemType Directory -Path (Split-Path -Parent $b) -Force | Out-Null
-                Copy-Item -LiteralPath $target -Destination $b -Force
+                [IO.File]::Copy($target, $b, $true)
             } else {
                 New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
             }
             $copied.Add($relPath)
-            Copy-Item -LiteralPath $f.FullName -Destination $target -Force
+            $err = Copy-WithRetry $f.FullName $target
+            if ($err) {
+                $why = "$relPath : " + $err.Exception.Message; $reason = Get-FailReason $err
+                if ($reason -eq 'inuse') { [void]$copied.Remove($relPath) }   # never opened for writing: nothing to put back
+                break
+            }
         }
     } catch {
-        $why = $_.Exception.Message
+        $why = $(if ($relPath) { "$relPath : " } else { "" }) + $_.Exception.Message; $reason = Get-FailReason $_
+    }
+    if ($why) {
         foreach ($relPath in $copied) {                               # put the replaced files back
             $b = Join-Path $c.Backup $relPath
-            try {
-                if (Test-Path -LiteralPath $b) { Copy-Item -LiteralPath $b -Destination (Join-Path $GameDir $relPath) -Force }
-                else { Remove-Item -LiteralPath (Join-Path $GameDir $relPath) -Force }
-            } catch {}
+            $err = $null
+            if (Test-Path -LiteralPath $b) { $err = Copy-WithRetry $b (Join-Path $GameDir $relPath) }
+            else { try { Remove-Item -LiteralPath (Join-Path $GameDir $relPath) -Force } catch { $err = $_ } }
+            if ($err) { Log "  could not put back $relPath : $($err.Exception.Message)" }
         }
         if (Test-Path -LiteralPath $c.Backup) { Remove-Item -LiteralPath $c.Backup -Recurse -Force -ErrorAction SilentlyContinue }
-        Log "update $($c.Name) $($c.Latest) could not be installed, left as it was: $why"
-        Set-Status $c "failed $($c.Latest)"
-        return $false
+        Log "update $($c.Name) $($c.Latest) could not be installed ($reason), left as it was: $why"
+        if ($reason -eq 'inuse') { return 'inuse' }
+        Set-Status $c "failed $($c.Latest) $reason"
+        return 'failed'
     }
+    if (Test-Path -LiteralPath $c.Backup) { Remove-Item -LiteralPath $c.Backup -Recurse -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath (Join-Path $pendingRoot $c.Name) -Recurse -Force -ErrorAction SilentlyContinue
     Set-Status $c "applied $($c.Latest)"
-    Log "update $($c.Name) to $($c.Latest) installed ($($copied.Count) files)"
-    return $true
+    Log "update $($c.Name) to $($c.Latest) installed ($($copied.Count) changed files)"
+    return 'ok'
+}
+
+function Wait-GameClosed {
+    while (Test-GameRunning) { Start-Sleep -Seconds 2 }
+    Start-Sleep -Seconds 1                                        # let Windows release the exe and DLLs
 }
 
 # One updater at a time: a second game start while one waits just leaves it to the first.
@@ -236,13 +298,31 @@ try {
     # 3. install once the game has closed
     if ($WaitPid) {
         try { Wait-Process -Id $WaitPid -ErrorAction SilentlyContinue } catch {}
-        while (Test-GameRunning) { Start-Sleep -Seconds 2 }
-        Start-Sleep -Seconds 1                                    # let Windows release the exe and DLLs
+        Wait-GameClosed
     } elseif (Test-GameRunning) {
         Log 'updates wait: the game is running'; exit 0
     }
+    # While installing, MK9Access\installing.lock is held: a game started meanwhile has its plugin wait for it
+    # before it loads the mod (plugin 1.0.21+). If the game was started again before the copy finished, its files
+    # are put back and this run waits for that game to close and installs then (the new game's own updater cannot
+    # take update.lock, so it leaves the job to this one). The new game says "update X is ready" again.
     $ok = $true
-    foreach ($t in $todo) { if (-not (Install-Pending $t[0] $t[1])) { $ok = $false } }
+    foreach ($t in $todo) {
+        for ($round = 1; ; $round++) {
+            $inst = $null
+            try { $inst = [IO.File]::Open((Join-Path $modDir 'installing.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch {}
+            try { $res = Install-Pending $t[0] $t[1] }
+            finally { if ($inst) { $inst.Close(); Remove-Item -LiteralPath (Join-Path $modDir 'installing.lock') -Force -ErrorAction SilentlyContinue } }
+            if ($res -ne 'inuse') { break }
+            if (-not $WaitPid -or $round -ge 20 -or -not (Test-GameRunning)) {
+                Set-Status $t[0] "failed $($t[0].Latest) inuse"; $res = 'failed'; break
+            }
+            Set-Status $t[0] "ready $($t[0].Latest)"
+            Log "update $($t[0].Name) $($t[0].Latest): the game was started again, installing when it closes"
+            Wait-GameClosed
+        }
+        if ($res -ne 'ok') { $ok = $false }
+    }
     if ($fresh) {
         if (-not $ok) { Write-Host 'MK9 by Lauta could not be installed.'; exit 1 }
         Write-Host "MK9 by Lauta $($port.Latest) is installed. Starting the game."

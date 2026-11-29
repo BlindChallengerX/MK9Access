@@ -8,7 +8,7 @@
  * one line:
  *   "ready X.Y.Z"    downloaded, installs on close  -> spoken once this session
  *   "applied X.Y.Z"  installed                      -> spoken at the next start
- *   "failed X.Y.Z"   the copy failed, left as it was (retried next close)
+ *   "failed X.Y.Z R" the copy failed, left as it was (retried next close); R = inuse/denied/virus/disk/other
  * The port's own banner is off (mk9_update_check = false): mouse-only here.
  * MK9A_NOUPDATE=1 skips it (test bots).
  */
@@ -21,6 +21,8 @@ static wchar_t g_status_path[MAX_PATH], g_mod_status_path[MAX_PATH];
 static int g_ready_said, g_mod_ready_said;
 static DWORD g_last_poll, g_started;
 
+static char g_reason[32];   /* third word of the last status read: why a "failed" happened (1.0.21+ updater) */
+
 static int read_status(const wchar_t *path, char *word, size_t wn, char *ver, size_t vn) {
     FILE *f = _wfopen(path, L"rb");
     if (!f) return 0;
@@ -28,11 +30,24 @@ static int read_status(const wchar_t *path, char *word, size_t wn, char *ver, si
     size_t n = fread(line, 1, sizeof line - 1, f);
     fclose(f);
     line[n] = 0;
-    char w[32] = { 0 }, v[32] = { 0 };
-    if (sscanf(line, "%31s %31s", w, v) != 2) return 0;
+    char w[32] = { 0 }, v[32] = { 0 }, r[32] = { 0 };
+    if (sscanf(line, "%31s %31s %31s", w, v, r) < 2) return 0;
     snprintf(word, wn, "%s", w);
     snprintf(ver, vn, "%s", v);
+    snprintf(g_reason, sizeof g_reason, "%s", r);
     return 1;
+}
+
+/* What the player can do about a failed install, from mk9update.ps1's reason word. */
+static const char *reason_text(void) {
+    if (!strcmp(g_reason, "inuse"))
+        return " Another program had one of its files open. Close the game and wait a few seconds before starting it again.";
+    if (!strcmp(g_reason, "denied"))
+        return " Windows did not allow writing to the game folder. If the game is in Program Files or Documents, move the folder somewhere else, such as your Downloads folder.";
+    if (!strcmp(g_reason, "virus"))
+        return " A security program blocked one of its files.";
+    if (!strcmp(g_reason, "disk")) return " The disk is full.";
+    return "";
 }
 
 static void start_script(void) {
@@ -86,8 +101,9 @@ static void announce(const wchar_t *path, const char *what_updated, const char *
         DeleteFileW(path);
         log_line("update: told the player: %s updated to %s", what_updated, ver);
     } else if (!strcmp(word, "failed")) {
-        speakf(0, "The %s update to version %s could not be installed. It will try again when you close the game.",
-               what_update, ver);
+        speakf(0, "The %s update to version %s could not be installed.%s It will try again when you close the game. "
+               "The reason is in MK9Access, update.log.", what_update, ver, reason_text());
+        log_line("update: told the player: %s %s failed (%s)", what_update, ver, g_reason[0] ? g_reason : "no reason given");
         DeleteFileW(path);
     }
 }

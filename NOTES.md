@@ -1120,3 +1120,26 @@ Guide used for the list of special challenges: accessiblegaming.wiki MortalKomba
 Challenge Tower audit work (33 prompts + chime, 40/278 light cue on the player, task lists with counts, 286 motions)
 plus README text. Commit d77a784, GitHub v1.0.20 (1529 files, Defender clean); a 1.0.19 scratch folder (dummy mk9.exe,
 so no port download) self-updated from GitHub by a hand run (settings.txt + mk9.toml kept). Zip recycled after upload.
+
+## Update "could not be installed" (report 2026-11-29, 1.0.21, deployed, unreleased)
+A player heard "The MK9 Access update to version 1.0.19 could not be installed. It will try again when you close the
+game." No log came with it. Reproduced in a scratch 1.0.18 folder (dummy mk9.exe = PING.EXE): the old install copied
+all 1529 files with backups after the close (about 6 s on this SSD, longer on slow drives); starting the game again
+during that time (which "It installs when you close the game" invites) locks the mod's DLLs -> "being used by another
+process" -> failed. Worse, the rollback could not put back a DLL the new game had open (mixed 1.0.18/1.0.20 files; the
+plugin/core interface is unchanged since 1.0.17, so it still starts). Other possible causes stay possible (security
+program, Program Files/Documents rights, full disk): the player's update.log line would say.
+Fixed in mk9update.ps1 + mod:
+- only changed files are copied (same size + LastWriteTimeUtc = unchanged; zip extraction and File.Copy both keep the
+  time, unchanged files keep it from build to build): 1.0.18 -> 1.0.21 copied 7 files; all 1529 hash-equal after.
+- [IO.File]::Copy with 5 tries over ~3 s for a passing lock (virus scan, Windows still closing the game).
+- a lock that stays while the game runs again ('inuse'): files put back, status back to "ready X", the same updater
+  waits for that game to close and installs then (up to 20 rounds; the new game's updater can't take update.lock).
+- the plugin is copied first again (the old sort by leaf name also matched MK9Access\MK9Access.dll).
+- MK9Access\installing.lock is held (no sharing) during the copy; plugin.c wait_for_update_install holds the core load
+  until it opens (max 60 s), so a game started mid-copy never loads a half-copied MK9Access.dll.
+- real failures write "failed X <reason>" (inuse/denied/virus/disk/other from the HResult); update.c speaks the reason
+  and points to update.log. Older cores ignore the third word.
+Tested: restart mid-install (game B + DLLs held open) -> "the game was started again", status ready, installed 2.9 s
+after B closed; write-denied install.ps1 -> "failed 1.0.21 denied", plugin put back; real game with installing.lock held
+8 s -> core loaded 0.2 s after release. Players on 1.0.20 and older still run the old updater for the step to 1.0.21.

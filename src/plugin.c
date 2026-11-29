@@ -55,8 +55,23 @@ static void start_core(HMODULE core) {
     if (start) start();
 }
 
+/* mk9update.ps1 holds MK9Access\installing.lock (no sharing) while it copies an update after the game closed. A
+ * player who starts the game again at once must not load MK9Access.dll halfway through: wait until the updater lets
+ * go (the copy of changed files takes a moment; give up after a minute). No file, or one that opens, = no install. */
+static void wait_for_update_install(void) {
+    wchar_t lockp[MAX_PATH];
+    swprintf(lockp, MAX_PATH, L"%lsinstalling.lock", g_dir);
+    for (int i = 0; i < 300; i++) {
+        HANDLE h = CreateFileW(lockp, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+        if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); return; }
+        if (GetLastError() != ERROR_SHARING_VIOLATION) return;
+        Sleep(200);
+    }
+}
+
 static DWORD WINAPI loader_thread(LPVOID unused) {
     (void)unused;
+    wait_for_update_install();
     wchar_t src[MAX_PATH], flag[MAX_PATH], old[MAX_PATH];
     swprintf(src, MAX_PATH, L"%lsMK9Access.dll", g_dir);
     swprintf(flag, MAX_PATH, L"%lsdevreload.txt", g_dir);
