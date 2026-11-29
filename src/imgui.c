@@ -1097,6 +1097,80 @@ static void fold_digits(const char *s, char *o, size_t cap) {
 static char g_prev[IMT_MAX][IMT_LEN];
 static int g_nprev;
 
+/* F2 > Graphics "Quality:" is a row of five buttons, the one in use only coloured (options_ui.cpp DrawPresets: a
+ * preset is in use when every one of its values is as set). The values come from mk9.toml, which the port writes on
+ * every change (SaveToConfig). Returns 0 Very low .. 4 Ultra, -1 none (settings changed one by one). */
+static const char *const k_preset_keys[7] = { "renut_resolution", "renut_shadow_resolution", "renut_ambient_occlusion",
+    "renut_anisotropic_filtering", "renut_post_process_precision", "mk9_draw_mode", "mk9_dynamic_resolution" };
+static const char *const k_preset_vals[5][7] = {
+    { "480p", "1x", "Half", "Game", "Game", "auto", "false" },
+    { "480p", "1x", "Half", "Game", "Game", "all", "false" },
+    { "720p", "Resolution", "Half", "Game", "Game", "all", "false" },
+    { "1080p", "2x", "Full", "8x", "High", "all", "true" },
+    { "1440p", "4x", "Full", "16x", "High", "all", "true" } };
+/* the buttons' names: English, Spanish, Portuguese (the port's i18n) */
+static const char *const k_preset_names[3][5] = {
+    { "Very low", "Low", "Console", "High", "Ultra" },
+    { "Muy baja", "Baja", "Consola", "Alta", "Ultra" },
+    { "Muito baixa", "Baixa", "Console", "Alta", "Ultra" } };
+static int g_toml_saves;                  /* mk9.toml rewritten (the port saves it at every F2 choice, also the same preset) */
+static int preset_in_use(void) {
+    static FILETIME seen; static int cached = -1; static DWORD checked;
+    if (checked && GetTickCount() - checked < 200) return cached;
+    checked = GetTickCount() | 1;
+    wchar_t path[MAX_PATH]; swprintf(path, MAX_PATH, L"%lsmk9.toml", g_game_dir);
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &fa)) return cached = -1;
+    if (!CompareFileTime(&fa.ftLastWriteTime, &seen)) return cached;
+    if (seen.dwLowDateTime || seen.dwHighDateTime) g_toml_saves++;
+    seen = fa.ftLastWriteTime;
+    FILE *f = _wfopen(path, L"rb");
+    if (!f) return cached = -1;
+    char val[7][32] = { { 0 } }, line[512];
+    while (fgets(line, sizeof line, f)) {
+        for (int k = 0; k < 7; k++) {
+            size_t kl = strlen(k_preset_keys[k]);
+            if (strncmp(line, k_preset_keys[k], kl) || (line[kl] != ' ' && line[kl] != '=')) continue;
+            const char *p = strchr(line + kl, '=');
+            if (!p) continue;
+            p++; while (*p == ' ' || *p == '"') p++;
+            size_t n = 0;
+            while (p[n] && p[n] != '"' && p[n] != ' ' && p[n] != '#' && p[n] != '\r' && p[n] != '\n' && n < 31) n++;
+            memcpy(val[k], p, n); val[k][n] = 0;
+        }
+    }
+    fclose(f);
+    cached = -1;
+    for (int p = 0; p < 5 && cached < 0; p++) {
+        int all = 1;
+        for (int k = 0; k < 7 && all; k++) all = !strcmp(val[k], k_preset_vals[p][k]);
+        if (all) cached = p;
+    }
+    return cached;
+}
+/* "Quality: Console" -> "Quality: Console, in use" or "Quality: Low. Enter switches to it" */
+static int preset_mark(char *item, size_t cap) {
+    static const char *const labels[] = { "Quality: ", "Calidad: ", "Qualidade: " };
+    for (int l = 0; l < 3; l++) {
+        size_t ll = strlen(labels[l]);
+        if (strncmp(item, labels[l], ll)) continue;
+        const char *b = item + ll;
+        for (int p = 0; p < 5; p++) {
+            size_t nl = strlen(k_preset_names[l][p]);
+            if (strncmp(b, k_preset_names[l][p], nl) || (b[nl] && b[nl] != '.' && b[nl] != ',')) continue;
+            static const char *const mark[3][2] = { { ", in use", ". Enter switches to it" },
+                                                    { ", en uso", ". Enter la elige" },
+                                                    { ", em uso", ". Enter escolhe" } };
+            const char *m = mark[l][preset_in_use() == p ? 0 : 1];
+            char rest[1024];
+            snprintf(rest, sizeof rest, "%s", b + nl);
+            snprintf(item + ll + nl, cap - ll - nl, "%s%s", m, rest);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* A new screen is said once it has held for a moment: a list that scrolls itself to the bottom on its second frame
  * (the chats) would otherwise be read twice. */
 #define SETTLE_MS 150
@@ -1383,10 +1457,18 @@ void im_poll(void) {
     }
     char item[1024] = "";
     int ti = nav ? tab_index(nav) : -1;
+    /* a quality preset chosen (Enter / A): mk9.toml is saved, the button is said again with "in use", even when it
+     * already was (the port's "Quality X: saved" line is under the long page, not drawn while out of view) */
+    int chosen = 0;
     if (ti >= 0)
         snprintf(item, sizeof item, "%s tab, %d of %d%s", g_tab[ti].s, ti + 1, g_ntab,
                  ti == g_tab_sel ? ", open" : ". Enter opens it");
-    else if (nav) join_item(nav, item, sizeof item);
+    else if (nav) {
+        join_item(nav, item, sizeof item);
+        static int saves_seen;
+        if (preset_mark(item, sizeof item) && g_toml_saves != saves_seen) chosen = 1;
+        saves_seen = g_toml_saves;
+    }
     box_poll(nav);
     char say_item[1400];
     item_with_box(nav, item, say_item, sizeof say_item, 0);
@@ -1442,7 +1524,7 @@ void im_poll(void) {
     if (!moved && strcmp(fitem, g_said_item) && GetTickCount() - enter_t < 700 && strstr(fitem, "text box") &&
         strstr(g_said_item, "text box")) strcpy(g_said_item, fitem);
     if (head[0]) speak_utf8(head, 1);                  /* another tab opened (by Enter on it, or the controller's LB/RB) */
-    if (moved || strcmp(fitem, g_said_item)) {
+    if (moved || chosen || strcmp(fitem, g_said_item)) {
         if (item[0] && !skip_item) { item_with_box(nav, item, say_item, sizeof say_item, 1); speak_utf8(say_item, !head[0]); }
         g_said_nav = nav; strcpy(g_said_item, fitem);
     }

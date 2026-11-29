@@ -1148,3 +1148,19 @@ after B closed; write-denied install.ps1 -> "failed 1.0.21 denied", plugin put b
 The update install fix above. Commit 39ea2d4, GitHub v1.0.21 (1529 files, Defender clean); a 1.0.20 scratch folder
 self-updated from GitHub (old updater, so all 1529 files copied; settings.txt kept; new mk9update.ps1 in place).
 Zip recycled after upload.
+
+## F2 Quality presets (report 2026-11-29: "can't change the quality from very low"; deployed, unreleased)
+F2 > Graphics "Quality:" is a row of five ImGui buttons (options_ui.cpp DrawPresets: Very low, Low, Console, High,
+Ultra). Right/Left move along them and Enter applies one; the port did save it (mk9.toml changed). But the mod read every
+button as "Quality: Very low" etc., the one in use is shown only by colour, and the port's confirmation ("Quality
+Console: saved", note_) is the last line under the long Graphics page: ImGui does not draw it while it is out of view,
+so AddText never sees it. The player heard "Quality: Very low" at every F2 open and took it as a stuck value.
+- imgui.c preset_mark: a focused preset button says ", in use" when mk9.toml's seven preset values match it (the
+  port's own rule: every value as the preset has it; `k_preset_vals` copies `Presets()`), else ". Enter switches to it".
+  English, Spanish and Portuguese button names. mk9.toml is re-read when its write time changes (checked every 200 ms).
+- A toml write while the focus is on a preset (Enter/A, also on the preset already in use) says the button again:
+  "Quality: Console, in use".
+- Tried first: catching the note by its colour (green ff80e673 / red ff6673ff). Dropped: not drawn while scrolled away.
+Verified by bot on the test saves: all five read, Console/High/Very low chosen and confirmed, same preset twice, Console
+kept after closing the game + setup.ps1 + a new start. The user's mk9.toml put back afterwards. setup.ps1 sets Very low
+only on a first start (mk9_preset_detected missing), so a player's choice stays.

@@ -94,7 +94,10 @@ port settings the mod needs, then starts mk9.exe:
   Ctrl+F12 in the game (see section 3); that choice is kept;
 - the first time only, the lightest graphics, for smooth play and the least
   input lag. You can change them later in the port's options (F2), and your
-  changes are kept.
+  changes are kept. On F2's Graphics tab, Quality is a row of five buttons:
+  Very low, Low, Console, High, Ultra. Left and Right move along them, the one
+  in use says "in use", and Enter switches to the one you are on. Console is
+  the Xbox 360's 720p and suits most graphics cards with 2 GB or more.
 
 When the game window opens you hear "MK9 Access loaded".
 
