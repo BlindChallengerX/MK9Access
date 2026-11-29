@@ -1149,7 +1149,7 @@ The update install fix above. Commit 39ea2d4, GitHub v1.0.21 (1529 files, Defend
 self-updated from GitHub (old updater, so all 1529 files copied; settings.txt kept; new mk9update.ps1 in place).
 Zip recycled after upload.
 
-## F2 Quality presets (report 2026-11-29: "can't change the quality from very low"; deployed, unreleased)
+## F2 Quality presets (report 2026-11-29: "can't change the quality from very low"; released in 1.0.22)
 F2 > Graphics "Quality:" is a row of five ImGui buttons (options_ui.cpp DrawPresets: Very low, Low, Console, High,
 Ultra). Right/Left move along them and Enter applies one; the port did save it (mk9.toml changed). But the mod read every
 button as "Quality: Very low" etc., the one in use is shown only by colour, and the port's confirmation ("Quality
@@ -1164,3 +1164,8 @@ so AddText never sees it. The player heard "Quality: Very low" at every F2 open 
 Verified by bot on the test saves: all five read, Console/High/Very low chosen and confirmed, same preset twice, Console
 kept after closing the game + setup.ps1 + a new start. The user's mk9.toml put back afterwards. setup.ps1 sets Very low
 only on a first start (mk9_preset_detected missing), so a player's choice stays.
+
+## 1.0.22 released 2026-11-29
+F2 Quality presets (section above) + README lines on the Quality row. Commit 8e297c5, GitHub v1.0.22 (1529 files,
+Defender clean); a 1.0.21 scratch folder (dummy mk9.exe, -Installed 99.0.0) self-updated from GitHub by a hand run
+(4 changed files; settings.txt + mk9.toml kept). Zip recycled after upload.
