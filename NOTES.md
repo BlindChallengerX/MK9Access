@@ -1115,3 +1115,8 @@ Guide used for the list of special challenges: accessiblegaming.wiki MortalKomba
   Netherrealm (red zombies explode), 281 Rock Your World (eyes glow); bucket throws 61 Carnage Carnival, 265 Grenade
   Toss; darkness 143; Test Your Sight cups/skulls tables (42, 102, 192, 246, 270...). Script names per challenge are in
   work\tower_unpack (e.g. orange_you_glad_i_came_proc, p_carnage_carnival_bucket_manager, p_lightning_storm).
+
+## 1.0.20 released 2026-11-29
+Challenge Tower audit work (33 prompts + chime, 40/278 light cue on the player, task lists with counts, 286 motions)
+plus README text. Commit d77a784, GitHub v1.0.20 (1529 files, Defender clean); a 1.0.19 scratch folder (dummy mk9.exe,
+so no port download) self-updated from GitHub by a hand run (settings.txt + mk9.toml kept). Zip recycled after upload.
