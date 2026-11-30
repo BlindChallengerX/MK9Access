@@ -765,14 +765,27 @@ static DWORD g_task_t;
 
 /* RE (menudebug on): each script function the game looks up by name in a Challenge Tower session, logged once
  * ("SCRIPT p_pulling_my_strings_qte"): shows which of a challenge's scripts run and when. Game thread. */
-void menu_lookup_name(const char *n) {
+void menu_lookup_name(const char *n, uint32_t script) {
     static char seen[1024][48];
     if (!g_debug || !g_tower_session || !n[0]) return;
     uint32_t h = 2166136261u;
     for (const char *c = n; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+    static uint32_t seen_scr[1024];
     for (int i = 0; i < 1024; i++) {
-        char *e = seen[(h + i) & 1023];
-        if (!e[0]) { snprintf(e, 48, "%s", n); log_line("SCRIPT %s", n); return; }
+        int slot = (int)((h + i) & 1023);
+        char *e = seen[slot];
+        if (e[0] && !strncmp(e, n, 47) && seen_scr[slot] != script) {   /* the same name in a new script object (Retry) */
+            seen_scr[slot] = script;
+            log_line("SCRIPT %s (script %08x, data %08x)", n, script, guest_ok(script + 0x84, 4) ? g32(script + 0x84) : 0);
+            return;
+        }
+        if (!e[0]) {
+            seen_scr[slot] = script;
+            snprintf(e, 48, "%s", n);
+            uint32_t data = guest_ok(script + 0x84, 4) ? g32(script + 0x84) : 0;
+            log_line("SCRIPT %s (script %08x, data %08x)", n, script, data);
+            return;
+        }
         if (!strncmp(e, n, 47)) return;
     }
 }
@@ -1935,6 +1948,7 @@ static void on_group(LocCall *g, int n) {
             char t[128], m[200]; tidy(g[i].val, t, sizeof t);
             snprintf(m, sizeof m, "Break: %s", t); int was = speech_force(1); say(m, NULL); speech_force(was); return;
         }
+        if (!_strnicmp(g[i].key, "TEST_YOUR_SIGHT_DETAILS_", 24)) mg_sight_noun(g[i].key + 24);
         if (!_stricmp(g[i].sec, "TowerMission") && !_stricmp(g[i].key, "TEST_YOUR_SIGHT_NAV_BEGIN")) mg_sight(1);
         if (!_stricmp(g[i].sec, "TowerMission") && !_stricmp(g[i].key, "TEST_YOUR_SIGHT_NAV_SELECT")) mg_sight(3);
         if (n == 1 && !_stricmp(g[i].sec, "TowerMission") && !_stricmp(g[i].key, "CHALLENGE_NAME")) return;   /* "Challenge": the result says it */
@@ -2120,6 +2134,26 @@ Are you sure ..."): the text field got the whole sentence just before */
         }
         say(b, choices);
         g_focus_holder = 0;
+        return;
+    }
+    /* an unlock popup ([Unlocked] congrats + the message + the item, [UnlockMsgBox] NavAccept "Continue"), e.g. after
+     * a Test Your Sight challenge in the tower "You have unlocked a new challenge in Test Your Sight Mode!": it was
+     * taken for a screen being built and nothing was said (2026-11-30) */
+    for (int i = 0; i < n; i++) {
+        if (_stricmp(g[i].sec, "Unlocked") || _stricmp(g[i].key, "congrats")) continue;
+        char text[1200] = "", nav[64] = "";
+        for (int j = 0; j < n; j++) {
+            char t[600]; tidy(g[j].val, t, sizeof t);
+            if (!t[0]) continue;
+            if (!_stricmp(g[j].sec, "UnlockMsgBox")) { if (!nav[0]) snprintf(nav, sizeof nav, "%.60s", t); continue; }
+            if (strstr(text, t)) continue;
+            size_t l = strlen(text);
+            snprintf(text + l, sizeof text - l, "%s%s", l ? " " : "", t);
+            l = strlen(text);
+            if (l && !strchr(".!?", text[l - 1]) && l + 1 < sizeof text) { text[l] = '.'; text[l + 1] = 0; }
+        }
+        char choice[96]; snprintf(choice, sizeof choice, "Select: %s", nav[0] ? nav : "Continue");
+        say(text, choice);
         return;
     }
     if (n >= 3) {                            /* a screen was built */

@@ -20,10 +20,11 @@
  * in pairs, side -110 (left), -90, -70 (right). The eyeball is a class 0x8249a188 actor at the start side
  * of the right head (always the middle on challenge 1). The spotlight is class 0x82152140 (depth 62.5):
  * its side is the head picked with Left/Right. Predicting by following the eyeball's head won 3 of 3 picks.
- * Sound: after the lift, "The eye is under the middle head"; then a soft tone panned with that head
- * through the shuffle (what a sighted player follows by eye); off at "Select Cup". In the selection a
- * panned tick and "left" / "middle" / "right" for the spotlight.
- * Other tables (cups, skulls) are not verified: if no heads are found nothing is played.
+ * Sound: after the lift, "The eye is under the middle cup of 7"; then a soft tone panned with that object
+ * through the shuffle (what a sighted player follows by eye), its pitch rising from left to right too; it stays
+ * at rest into the pick until the spotlight first moves (4 s at most). In the selection a tick at the same pitch and
+ * pan, and "middle" / "far left" / "2nd from the left" for the spotlight.
+ * Cups (7 on challenge 246, verified 2026-11-30) are actors of the same class at the same height as the heads.
  */
 #include "access.h"
 #include <math.h>
@@ -103,10 +104,11 @@ static void meter_poll(void) {
 enum { TS_IDLE, TS_ARMED, TS_RUN, TS_SELECT };
 static volatile int s_ts_req;          /* requests from the game thread: 1 armed, 2 begin pressed, 3 select, 4 end */
 static int s_ts = TS_IDLE;
-static uint32_t s_cand[MAXC]; static float s_cand_y0[MAXC]; static int s_ncand;
+static uint32_t s_cand[MAXC]; static float s_cand_y0[MAXC], s_cand_z0[MAXC]; static int s_ncand;
 static uint32_t s_head[8]; static float s_head_y0[8]; static int s_nhead;
 static uint32_t s_spot; static float s_eye_y = 1e9f;
-static int s_target_head = -1, s_said_eye, s_spot_slot = -1;
+static int s_target_head = -1, s_said_eye, s_spot_slot = -1, s_spot_cand = -1, s_spot_same;
+static DWORD s_follow_until;           /* the followed tone carries on into the pick until the spotlight first moves */
 static DWORD s_run_t;
 static float s_ymin, s_ymax;
 
@@ -132,17 +134,53 @@ static int scan_class(uint32_t vt, uint32_t *out, int max) {
     return n;
 }
 
+int mg_scan_class(uint32_t vt, uint32_t *out, int max) { return scan_class(vt, out, max); }
+
 static int on_table(uint32_t a) {
     float x = rdf(a + A_LOC), z = rdf(a + A_LOC + 8);
     return x > 40 && x < 100 && z > 50 && z < 130;
 }
 
-static const char *side_word(float y) {
-    if (s_ymax - s_ymin < 1) return "";
-    float k = (y - s_ymin) / (s_ymax - s_ymin);
-    if (s_nhead == 3 || s_nhead == 0) return k < 0.25f ? "left" : k > 0.75f ? "right" : "middle";
-    return k < 0.5f ? "left" : "right";
+/* Positions on the table, for any number of objects (3 heads on challenge 12; 5 or 7 heads, skulls or cups higher
+ * up the tower: 42 Kabal 5 skulls, 102/192 3 cups, 246/270 7 cups, 222 Kabal 5 heads; forum report 2026-11-30:
+ * "Test Your Sight with Kabal not accessible" - with 5 or 7 the words were only "left"/"right", and the middle of 7
+ * was called "right"). Slot 0 = leftmost; they stand an equal step apart (20 units, side -150..-30 with 7). */
+static char s_noun[12] = "head";
+void mg_sight_noun(const char *what) {       /* the game's details key: TEST_YOUR_SIGHT_DETAILS_CUPS / _HEADS / _SKULLS */
+    if (!_stricmp(what, "CUPS")) strcpy(s_noun, "cup");
+    else if (!_stricmp(what, "SKULLS")) strcpy(s_noun, "skull");
+    else strcpy(s_noun, "head");
 }
+static float side_k(float y) { return s_ymax - s_ymin < 1 ? 0.5f : (y - s_ymin) / (s_ymax - s_ymin); }
+static int nslots(void) { return s_nhead >= 2 ? s_nhead : 3; }
+static int slot_of(float y) {
+    int n = nslots(), sl = (int)lroundf(side_k(y) * (float)(n - 1));
+    return sl < 0 ? 0 : sl >= n ? n - 1 : sl;
+}
+static int slot_settled(float y) { float f = side_k(y) * (float)(nslots() - 1); return fabsf(f - lroundf(f)) < 0.2f; }
+static const char *ordinal(int i) {
+    static const char *o[] = { "", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th" };
+    return i >= 1 && i <= 8 ? o[i] : "next";
+}
+/* the spotlight's words: "middle", "far left", "2nd from the left" (3 objects: left, middle, right) */
+static void slot_word(int sl, char *out, size_t cap) {
+    int n = nslots(), mid = n % 2 && sl == n / 2;
+    if (mid) snprintf(out, cap, "middle");
+    else if (sl == 0) snprintf(out, cap, n <= 3 ? "left" : "far left");
+    else if (sl == n - 1) snprintf(out, cap, n <= 3 ? "right" : "far right");
+    else if (sl < n / 2 + (n % 2)) snprintf(out, cap, "%s from the left", ordinal(sl + 1));
+    else snprintf(out, cap, "%s from the right", ordinal(n - sl));
+}
+/* "the middle cup", "the far left cup", "the cup 2nd from the left" */
+static void slot_phrase(int sl, char *out, size_t cap) {
+    int n = nslots(), mid = n % 2 && sl == n / 2;
+    char w[40]; slot_word(sl, w, sizeof w);
+    if (n <= 3 || mid || sl == 0 || sl == n - 1) snprintf(out, cap, "the %s %s", w, s_noun);
+    else snprintf(out, cap, "the %s %s", s_noun, w);
+}
+/* pitch = position too (an octave, C4 at the far left to C5 at the far right): with 7 the pan steps alone are close;
+ * the spotlight tick has the same pitch at the same place, so the pick is "move until the tick sounds like the cup" */
+static float side_pitch(float y) { float k = side_k(y); k = k < 0 ? 0 : k > 1 ? 1 : k; return 262.0f * powf(2.0f, k); }
 
 static float side_pan(float y) {
     if (s_ymax - s_ymin < 1) return 0;
@@ -154,15 +192,25 @@ static void sight_arm(void) {
     uint32_t buf[MAXC * 4];
     int n = scan_class(VT_HEAD, buf, MAXC * 4);
     s_ncand = 0;
+    /* heads and cups rest at height 100.0, skulls at 102.0 (challenge 222, 2026-11-30); each has a twin 0.2 higher
+     * that moves with it: keep the lower of each pair */
     for (int i = 0; i < n && s_ncand < MAXC; i++) {
-        float z = rdf(buf[i] + A_LOC + 8);
-        if (on_table(buf[i]) && z > 99.9f && z < 100.1f) { s_cand[s_ncand] = buf[i]; s_cand_y0[s_ncand++] = rdf(buf[i] + A_LOC + 4); }
+        float z = rdf(buf[i] + A_LOC + 8), y = rdf(buf[i] + A_LOC + 4);
+        if (!on_table(buf[i]) || z < 95 || z > 106) continue;
+        int twin_below = 0;
+        for (int j = 0; j < n && !twin_below; j++) {
+            if (j == i || !on_table(buf[j])) continue;
+            float zj = rdf(buf[j] + A_LOC + 8);
+            twin_below = fabsf(rdf(buf[j] + A_LOC + 4) - y) < 0.5f && zj < z - 0.05f && zj > z - 0.5f;
+        }
+        if (twin_below) continue;
+        s_cand[s_ncand] = buf[i]; s_cand_y0[s_ncand] = y; s_cand_z0[s_ncand++] = z;
     }
     s_eye_y = 1e9f;
     n = scan_class(VT_EYE, buf, MAXC * 4);
     for (int i = 0; i < n; i++) if (on_table(buf[i])) { s_eye_y = rdf(buf[i] + A_LOC + 4); break; }
     s_spot = 0;                          /* the spotlight is made when the pick starts (find_spot) */
-    s_nhead = 0; s_target_head = -1; s_said_eye = 0; s_spot_slot = -1;
+    s_nhead = 0; s_target_head = -1; s_said_eye = 0; s_spot_slot = -1; s_spot_cand = -1; s_spot_same = 0; s_follow_until = 0;
     log_line("sight: %d head candidates, eye side %.1f, spotlight %08x", s_ncand, s_eye_y, s_spot);
 }
 
@@ -178,7 +226,16 @@ static void sight_poll(void) {
     int req = s_ts_req; s_ts_req = 0;
     if (req == 1) { sight_arm(); s_ts = TS_ARMED; }
     else if (req == 2 && s_ts == TS_ARMED) { s_ts = TS_RUN; s_run_t = GetTickCount(); }
-    else if (req == 3 && s_ts == TS_RUN) { s_ts = TS_SELECT; hum_set(SLOT_MG + 1, 330, 0, 0, W_SOFT); }
+    else if (req == 3 && s_ts == TS_RUN) {
+        /* the shuffle stops only a moment before "Select": keep the followed tone where it came to rest for a while,
+         * as a sighted player still sees the cup they followed (off at the first spotlight move or after 4 s) */
+        s_ts = TS_SELECT; s_follow_until = s_target_head >= 0 ? GetTickCount() + 4000 : 0;
+        if (s_target_head >= 0) {
+            char w[48]; slot_word(slot_of(rdf(s_head[s_target_head] + A_LOC + 4)), w, sizeof w);
+            log_line("sight: the followed %s rests at %s", s_noun, w);
+        }
+        if (!s_follow_until) hum_set(SLOT_MG + 1, 330, 0, 0, W_SOFT);
+    }
     else if (req == 4) { s_ts = TS_IDLE; hum_set(SLOT_MG + 1, 330, 0, 0, W_SOFT); }
     /* Left without a result (Quit from the pause menu, a crash back to the menu): the head's actor is gone or reused,
      * or the shuffle has run far longer than any does. Paused: silent until play goes on. */
@@ -194,7 +251,7 @@ static void sight_poll(void) {
             for (int i = 0; i < s_ncand; i++) {
                 int known = 0;
                 for (int j = 0; j < s_nhead; j++) known |= s_head[j] == s_cand[i];
-                if (!known && s_nhead < 8 && rdf(s_cand[i] + A_LOC + 8) > 104) { s_head[s_nhead] = s_cand[i]; s_head_y0[s_nhead++] = s_cand_y0[i]; }
+                if (!known && s_nhead < 8 && rdf(s_cand[i] + A_LOC + 8) > s_cand_z0[i] + 4) { s_head[s_nhead] = s_cand[i]; s_head_y0[s_nhead++] = s_cand_y0[i]; }
             }
         else if (!s_said_eye) {
             s_said_eye = 1;
@@ -204,26 +261,36 @@ static void sight_poll(void) {
             float best = 1e9f;
             for (int j = 0; j < s_nhead; j++) if (fabsf(s_head_y0[j] - s_eye_y) < best) { best = fabsf(s_head_y0[j] - s_eye_y); s_target_head = j; }
             if (s_target_head >= 0 && best < 5) {
-                char m[96]; snprintf(m, sizeof m, "The eye is under the %s head. Follow its sound.", side_word(s_head_y0[s_target_head]));
+                char ph[64], m[128]; slot_phrase(slot_of(s_head_y0[s_target_head]), ph, sizeof ph);
+                snprintf(m, sizeof m, "The eye is under %s of %d. Follow its sound.", ph, s_nhead);
                 speak_utf8(m, 0);
             } else s_target_head = -1;
             log_line("sight: %d heads, eye under head %d", s_nhead, s_target_head);
         }
         if (s_target_head >= 0) {
             float y = rdf(s_head[s_target_head] + A_LOC + 4);
-            hum_set(SLOT_MG + 1, 330, 0.07f, side_pan(y), W_SOFT);
+            hum_set(SLOT_MG + 1, side_pitch(y), 0.07f, side_pan(y), W_SOFT);
         }
-    } else if (s_ts == TS_SELECT && !s_spot) {
+    }
+    if (s_ts == TS_SELECT && s_follow_until && GetTickCount() > s_follow_until) {
+        s_follow_until = 0; hum_set(SLOT_MG + 1, 330, 0, 0, W_SOFT);
+    }
+    if (s_ts == TS_SELECT && !s_spot) {
         if (GetTickCount() - s_spot_try > 400) { s_spot_try = GetTickCount(); find_spot(); }
     } else if (s_ts == TS_SELECT && s_spot) {
         float y = rdf(s_spot + A_LOC + 4);
-        float k = s_ymax - s_ymin > 1 ? (y - s_ymin) / (s_ymax - s_ymin) : 0.5f;
-        int slot = (int)lroundf(k * 4);                 /* quarter steps: left 0, middle 2, right 4 */
-        if (slot != s_spot_slot && fabsf(k * 4 - slot) < 0.2f) {   /* settled on a head, not sliding between */
-            char m[64]; snprintf(m, sizeof m, "%s%s", s_spot_slot < 0 ? "Spotlight on the " : "", side_word(y));
-            tone(700, 700, 0.03f, 0.06f, side_pan(y), W_SINE);
+        int sl = slot_of(y);
+        /* settled on one object for 3 polls (it slides between them, and it is made somewhere else before it moves to
+         * its first place: "Spotlight on the left" was said for the middle) */
+        if (!slot_settled(y)) { s_spot_same = 0; return; }
+        if (sl != s_spot_cand) { s_spot_cand = sl; s_spot_same = 0; }
+        if (++s_spot_same == 3 && sl != s_spot_slot) {
+            char w[48], m[80]; slot_word(sl, w, sizeof w);
+            snprintf(m, sizeof m, "%s%s", s_spot_slot < 0 ? "Spotlight: " : "", w);
+            if (s_spot_slot >= 0 && s_follow_until) { s_follow_until = 0; hum_set(SLOT_MG + 1, 330, 0, 0, W_SOFT); }
+            tone(side_pitch(y), side_pitch(y), 0.05f, 0.07f, side_pan(y), W_SINE);
             speak_utf8(m, s_spot_slot >= 0);
-            s_spot_slot = slot;
+            s_spot_slot = sl;
         }
     }
 }

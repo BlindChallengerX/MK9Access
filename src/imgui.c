@@ -872,7 +872,7 @@ void fd_frame(void) {
     uint32_t obj[2], anim[2];
     int moved = 0;
     for (int p = 0; p < 2; p++) {
-        obj[p] = g32(0x833C6C54u + (uint32_t)p * 0xC8Cu + 0xDF4u);
+        obj[p] = fighter_obj(p);
         if (obj[p] < 0x30000000u || obj[p] >= 0xA0000000u) { obj[p] = 0; continue; }
         anim[p] = g32(obj[p] + 0x2D4u);
         if (anim[p] != last_anim[p]) moved = 1;

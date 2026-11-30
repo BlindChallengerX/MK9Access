@@ -226,7 +226,9 @@ a second at full screen apart, about twelve when you touch. While the
 opponent is in the air the clicks go higher. F8 switches to the soft hum
 (higher as they come closer, wobbling while they are in the air), then to no
 distance cue at all, then back to the clicks. Ctrl+F8 sets its volume. It
-stops while the game is paused or a port window is open.
+stops while the game is paused or a port window is open. In tag matches it
+follows the fighters who are tagged in, on both sides: after a tag the new
+fighter is heard running in from the edge.
 
 The screen reader is silent while you fight. The pause menu, the port's
 windows, the round winner and the menu after a match (Rematch, Continue)
@@ -237,7 +239,8 @@ Ctrl+Shift+F8 turns speech during fights back on.
 
 Health tones: two falling notes, in the middle, when you drop below half and
 below a quarter of your health. Two rising notes, from the opponent's side,
-when they do. F6 tells you both health values in percent. Shift+F8 (or the
+when they do. F6 tells you both health values in percent; in a tag match it
+also gives each partner waiting outside. Shift+F8 (or the
 settings menu) adds a warning at 75 percent, or turns the tones off.
 
 X-ray ready: when a super meter fills all three bars, three quick rising notes play:
@@ -384,9 +387,38 @@ Right change it ("Preset 2"), Select keeps it and Back cancels.
 
 Test Your Might and Test Your Strike: a rising tone follows the meter, with a
 pip at the line you need. Pausing hushes the tone, and it stops if you leave
-the minigame from the pause menu. Test Your Sight: a tone follows the cup that hides
-the eye, from left to right as it moves. Test Your Luck: each reel is read as
-it stops.
+the minigame from the pause menu. Test Your Sight works with heads, cups and
+skulls, 3, 5 or 7 of them: after they lift you hear where the eye is ("The eye
+is under the middle cup of 7"), then a tone follows that one as they shuffle.
+It moves from left to right and also rises in pitch to the right. When they
+stop the tone stays a moment. When you pick, the spotlight is read ("far left",
+"2nd from the left", "middle") with a tick at the same pitch and side as the
+tone: move it until the tick sounds like the tone. Test Your Luck: each reel is
+read as it stops. Unlock messages after a challenge ("You have unlocked a new
+challenge in Test Your Sight Mode!") are read, and Select continues.
+
+Challenge 152, Together Forever: when Smoke turns red (faster, harder hits) a
+falling alarm plays from his side and a low pulsing tone stays on until he is
+back to normal, which gives two soft rising notes. Challenge 219, Red Light
+Green Light: the same sounds while Cyrax is red, when your hits would hurt
+you instead. The first times, the mod also says it in words.
+
+Falling hazards (51 Rain Of Ice, 100 Meteor Kombat, 212 Total Chaos, 242 The
+Shokan Inquisition, 262 Brother On Brother, 297 Lock On!): when ice, a
+fireball, a rock or a missile falls, a whistle plays from where it will land,
+to your left or right, and falls in pitch as it comes down. You have a second
+or two. A fast wobble on the whistle means it will land on you: move.
+
+Floor fire (176 Floor of Flame, 154 Home Team Advantage, 212 Total Chaos): a
+low roar comes from the nearest spot where the floor will burst, getting
+louder as you get closer and while it burns. When you stand on it, the roar
+goes higher and wobbles: step away.
+
+Challenge 209, Orange You Glad I Came (Sub-Zero and Scorpion against Shao
+Kahn): two high bell notes when Shao Kahn turns blue (only Sub-Zero hurts him),
+two low warm notes when he turns orange (only Scorpion). If the fighter you
+have in can't hurt him now, a low buzz follows and you hear "Blue, tag" or
+"Orange, tag"; a chime confirms when you have tagged the right one in.
 
 The Ladder screen reads the fight number, the next opponent and how many
 rounds and matches you lost.

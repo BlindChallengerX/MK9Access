@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "rex_mod.h"
 
-#define MOD_VERSION "1.0.22"
+#define MOD_VERSION "1.0.23"
 
 extern wchar_t g_game_dir[MAX_PATH];   /* folder of mk9.exe, with trailing backslash */
 extern wchar_t g_mod_dir[MAX_PATH];    /* g_game_dir + "MK9Access\" */
@@ -143,6 +143,8 @@ extern volatile float g_master;
 
 /* fight.c: cues during a fight */
 void fight_poll(void);
+uint32_t fighter_obj(int p);              /* side p's fighter object on screen now (tag matches: the one tagged in), 0 none */
+void fighter_key(int p, char *out, size_t cap);   /* its "CHAR_SCORPION" */
 void fight_round_over(void);             /* "<Fighter> WINS!": speech free until the next round */
 /* fight.c: the settings the accessibility menu shows */
 enum { FS_CUE, FS_CUE_VOL, FS_HEALTH, FS_XRAY, FS_HEIGHT, FS_COMBO, FS_SPEECH, FS_DESC, FS_DESC_VOL, FS_FDESC, FS_VOLUME };
@@ -176,15 +178,22 @@ int fight_quiet(void);                   /* a fight is on: the screen reader sta
 /* towerlight.c: Challenge Tower "Ancestral Light": where the light is and whether the opponent stands in it */
 void light_lookup(const char *name, uint32_t script);   /* game thread: a script function looked up by name */
 void light_reset(void);
-void menu_lookup_name(const char *n);    /* game thread: RE log of tower script lookups (menudebug) */
+void menu_lookup_name(const char *n, uint32_t script);   /* game thread: RE log of tower script lookups (menudebug) */
 int tower_qte(void);
 void tower_qte_success(void);           /* a button prompt was answered right: chime */                     /* a Challenge Tower button-prompt challenge is running */
 void light_poll(float mx, float ox, float vol);
 void light_quiet(void);
+int mg_scan_class(uint32_t vt, uint32_t *out, int max);   /* every object of class vt in the guest heap (minigame.c) */
+void hazard_lookup(const char *name);     /* hazard.c: falling hazards in tower challenges */
+void hazard_reset(void);
+void hazard_poll(float mx, float hp, float vol);
+void hazard_quiet(void);
+void tower_state_poll(uint32_t op, float pan, float vol);   /* opponent states shown only on screen (Smoke red) */
 /* minigame.c: Test Your Might / Strike meter tones, Test Your Sight tracking */
 void mg_resolve(uint32_t holder, const char *path);
 void mg_invoke(uint32_t holder, const char *p, const char *arg);
 void mg_sight(int what);               /* 1 Begin prompt, 2 Begin pressed, 3 select phase, 4 ended */
+void mg_sight_noun(const char *what);     /* "CUPS" / "HEADS" / "SKULLS" from the details text */
 void mg_poll(void);
 void mg_reset(void);                    /* a menu came up: any minigame cue stops */
 void fight_key(int vk, int shift, int ctrl);

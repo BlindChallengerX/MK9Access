@@ -163,7 +163,7 @@ static volatile DWORD s_preview_until;  /* the accessibility menu is playing a c
 int fight_live(void) { return s_live && !s_hold && !s_over && !s_end && !g32(PAUSED) && !im_menu_on() && !a11y_menu_open(); }
 int fight_quiet(void) { return !s_fight_speech && fight_live(); }
 
-static void cues_off(void) { hum_set(0, 110, 0, 0, W_SOFT); hum_trem(0, 0); click_set(0, 0, 0, 700); light_quiet(); }
+static void cues_off(void) { hum_set(0, 110, 0, 0, W_SOFT); hum_trem(0, 0); click_set(0, 0, 0, 700); light_quiet(); hazard_quiet(); }
 static float s_hp[2] = { -1, -1 };
 static int s_inplay;
 
@@ -174,10 +174,38 @@ static int game_state(void) {
     return o >= 0x30000000u && o < 0xA0000000u ? (int)g32(o + 4) : -1;
 }
 
+static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static int valid_ptr(uint32_t a) { return a >= 0x30000000u && a < 0xA0000000u; }
 
+/* Tag matches (Tag Ladder, Tag Team Practice, 2v2 Versus, tag tower challenges): each side has two fighters. The
+ * first picked is at P_OBJ (name P_NAME), the partner at P_OBJ2 (name P_NAME2). The one on screen now is the first
+ * of a two-entry list at P_ACTIVE (entries of 12 bytes: object, id, ?), which swaps at every tag (found in Tag Team
+ * Practice 2026-11-30 by diffing memory across tags; the benched fighter waits with action 0x4208 off screen). Before
+ * this the cues always followed the first pick, so after a tag the clicks tracked the partner waiting off screen.
+ * One-on-one fights have no partner: the list's first entry is P_OBJ there too; anything odd falls back to P_OBJ. */
+#define P_OBJ2   0xE00u
+#define P_NAME2  0xC58u
+#define P_ACTIVE 0x224u
+static int active_index(int p) {
+    uint32_t b = GAMEINFO + (uint32_t)p * PSTRIDE, a = g32(b + P_ACTIVE);
+    return valid_ptr(a) && a != g32(b + P_OBJ) && a == g32(b + P_OBJ2) ? 1 : 0;
+}
+uint32_t fighter_obj(int p) {
+    uint32_t b = GAMEINFO + (uint32_t)p * PSTRIDE, o = g32(b + (active_index(p) ? P_OBJ2 : P_OBJ));
+    return valid_ptr(o) ? o : 0;
+}
+/* "CHAR_SCORPION" of the fighter on screen (or of the partner, which = 1) */
+static void fighter_raw(int p, int which, char *out, size_t cap) {
+    uint32_t a = GAMEINFO + (uint32_t)p * PSTRIDE + ((active_index(p) ^ which) ? P_NAME2 : P_NAME);
+    size_t i = 0;
+    for (; i + 1 < cap && i < 47; i++) { char c = (char)g8(a + i); if (!c || c < 32 || c > 126) break; out[i] = c; }
+    out[i] = 0;
+}
+void fighter_key(int p, char *out, size_t cap) { fighter_raw(p, 0, out, cap); }
+static int tag_match(void) { return g32(GAMEINFO + 13436u) != 0; }
+
 static int read_fighter(int p, Fighter *f) {
-    uint32_t obj = g32(GAMEINFO + p * PSTRIDE + P_OBJ);
+    uint32_t obj = fighter_obj(p);
     if (!valid_ptr(obj)) return 0;
     uint32_t act = g32(obj + 8);
     if (!valid_ptr(act)) return 0;
@@ -186,10 +214,9 @@ static int read_fighter(int p, Fighter *f) {
 }
 
 /* "Sub-Zero": the game's own text for the character select key of CHAR_SUBZERO. */
-static void fighter_name(int p, char *out, size_t cap) {
+static void fighter_name_of(int p, int which, char *out, size_t cap) {
     char raw[48] = "";
-    uint32_t a = GAMEINFO + p * PSTRIDE + P_NAME;
-    for (int i = 0; i < 47; i++) { char c = (char)g8(a + i); if (!c || c < 32 || c > 126) break; raw[i] = c; raw[i + 1] = 0; }
+    fighter_raw(p, which, raw, sizeof raw);
     const char *key = !strncmp(raw, "CHAR_", 5) ? raw + 5 : raw;
     const char *t = loc_get("PlayerSelect", key);
     if (t) { text_tidy(t, out, cap); return; }
@@ -198,8 +225,18 @@ static void fighter_name(int p, char *out, size_t cap) {
     out[n] = 0;
     if (!out[0]) snprintf(out, cap, p ? "Opponent" : "You");
 }
+static void fighter_name(int p, char *out, size_t cap) { fighter_name_of(p, 0, out, cap); }
+/* F6 in a tag match: ", partner Scorpion 88 percent" (the one waiting off screen) */
+static void tag_partner_words(int p, char *out, size_t cap) {
+    uint32_t b = GAMEINFO + (uint32_t)p * PSTRIDE, o = g32(b + (active_index(p) ? P_OBJ : P_OBJ2));
+    out[0] = 0;
+    if (!valid_ptr(o)) return;
+    float hp = gf(o + O_HEALTH);
+    if (!isfinite(hp) || hp < -0.1f || hp > 1.5f) return;
+    char nm[48]; fighter_name_of(p, 1, nm, sizeof nm);
+    snprintf(out, cap, ", partner %s %d percent", nm, (int)lroundf(clampf(hp, 0, 1) * 100));
+}
 
-static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* This player's online name: the port starts a session with --mk9_online_name=<name> (session.cpp; the whole
  * argument is quoted when the name has a space), saved before that in online_name.txt beside mk9.exe. */
@@ -490,6 +527,19 @@ void fight_poll(void) {
         return;
     }
     if (!s_inplay) log_line("fight: cues on");
+    /* a tag swapped a side's fighter: their health, damage dealt and any combo on them start again with the new one
+     * (no false health tone from the partner's different health). "<Name> tags in" only with speech in fights on. */
+    static uint32_t s_obj[2];
+    uint32_t now_obj[2] = { me.obj, op.obj };
+    for (int sd = 0; sd < 2; sd++) {
+        if (s_inplay && s_obj[sd] && now_obj[sd] != s_obj[sd]) {
+            char nm[48]; fighter_name(sd ? 1 - ms : ms, nm, sizeof nm);
+            log_line("fight: tag, %s now %s", sd ? "opponent" : "me", nm);
+            s_hp[sd] = -1; s_dealt_ok[sd] = 0; s_cb[1 - sd].n = 0;
+            speakf(0, "%s tags in", nm);
+        }
+        s_obj[sd] = now_obj[sd];
+    }
     s_inplay = 1;
     s_live = 1;
     /* paused (engine flag 0x833DD100, found 2026-11-16) or the port's overlay up: hush, keep counting */
@@ -516,6 +566,8 @@ void fight_poll(void) {
         click_set(1.0f / interval, (0.075f + 0.035f * k) * vol, pan, s_air ? 935.0f : 700.0f);
     } else click_set(0, 0, 0, 700);
     light_poll(me.x, op.x, vol);          /* Challenge Tower "Ancestral Light" only (towerlight.c) */
+    tower_state_poll(op.obj, pan, vol);
+    hazard_poll(me.x, me.hp, vol);              /* Challenge Tower falling hazards (hazard.c) */   /* Challenge Tower opponent states seen only on screen (Smoke turning red) */
     uint32_t obj[2] = { me.obj, op.obj };
     for (int a = 0; a < 2; a++) {
         float dealt = gf(obj[a] + O_DEALT);
@@ -545,9 +597,10 @@ void fight_key(int vk, int shift, int ctrl) {
     case VK_F6:                                   /* health: mine first */
         if (!ok) { speak(L"Not in a fight", 1); return; }
         fighter_name(ms, a, sizeof a); fighter_name(1 - ms, b, sizeof b);
-        { char ma[32], mb[32]; meter_words(ms, ma, sizeof ma); meter_words(1 - ms, mb, sizeof mb);
-          speakf(1, "%s %d percent%s. %s %d percent%s.", a, (int)lroundf(clampf(me.hp, 0, 1) * 100), ma,
-                 b, (int)lroundf(clampf(op.hp, 0, 1) * 100), mb); }
+        { char ma[32], mb[32], pa[80] = "", pb[80] = ""; meter_words(ms, ma, sizeof ma); meter_words(1 - ms, mb, sizeof mb);
+          if (tag_match()) { tag_partner_words(ms, pa, sizeof pa); tag_partner_words(1 - ms, pb, sizeof pb); }
+          speakf(1, "%s %d percent%s%s. %s %d percent%s%s.", a, (int)lroundf(clampf(me.hp, 0, 1) * 100), pa, ma,
+                 b, (int)lroundf(clampf(op.hp, 0, 1) * 100), pb, mb); }
         break;
     /* No spoken opponent-position key: in a fight there's no time to listen to it;
      * the distance hum carries side, distance and airborne. */

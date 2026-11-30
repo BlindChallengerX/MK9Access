@@ -81,7 +81,7 @@ static void h_lookup(PPCContext *ctx, uint8_t *base) {
         }
         n[k] = 0;
         light_lookup(n, scr);
-        menu_lookup_name(n);
+        menu_lookup_name(n, scr);
         static const char suf[] = "CinemaPostLoadCallback";
         size_t ls = sizeof suf - 1;
         /* stage fatalities: "BgndFatality1CinemaPostLoadCallbackWithAttacker" (the suffix dropped here) */
@@ -284,12 +284,9 @@ static int g_snap_n;                      /* polls in a row with both fighters a
 static int g_faces_right[2] = { 1, 0 };   /* side each fighter faced while they could move */
 
 static int vptr(uint32_t a) { return a >= 0x30000000u && a < 0xA0000000u; }
-static uint32_t pl_obj(int p) { uint32_t o = g32(GAMEINFO + (uint32_t)p * PSTRIDE + P_OBJ); return vptr(o) ? o : 0; }
-static void pl_name(int p, char *out, size_t cap) {
-    uint32_t a = GAMEINFO + (uint32_t)p * PSTRIDE + P_NAME; size_t i = 0;
-    for (; i < cap - 1; i++) { char c = (char)g8(a + i); if (!c || c < 32 || c > 126) break; out[i] = c; }
-    out[i] = 0;
-}
+/* the fighter on screen (a tag match's tagged-in partner too; fight.c fighter_obj) */
+static uint32_t pl_obj(int p) { return fighter_obj(p); }
+static void pl_name(int p, char *out, size_t cap) { fighter_key(p, out, cap); }
 static float pl_hp(int p) { uint32_t o = pl_obj(p); return o ? gf(o + O_HEALTH) : -1; }
 static uint32_t pl_actor(int p) { uint32_t o = pl_obj(p); if (!o) return 0; uint32_t a = g32(o + 8); return vptr(a) ? a : 0; }
 

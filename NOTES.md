@@ -1169,3 +1169,66 @@ only on a first start (mk9_preset_detected missing), so a player's choice stays.
 F2 Quality presets (section above) + README lines on the Quality row. Commit 8e297c5, GitHub v1.0.22 (1529 files,
 Defender clean); a 1.0.21 scratch folder (dummy mk9.exe, -Installed 99.0.0) self-updated from GitHub by a hand run
 (4 changed files; settings.txt + mk9.toml kept). Zip recycled after upload.
+
+## Tag matches, Test Your Sight tables, tower colour states (report 2026-11-30, deployed, not committed or released)
+Report: "tag combat messes up the distance radar" + "many tower challenges still not accessible, like Test Your Sight
+with Cabal" (Kabal: challenge 42 skulls, 222 skulls - the guide calls 222 heads, the game says skulls).
+- Tag: each side's block has a second fighter: partner object at P_OBJ2 = +0xE00, name at P_NAME2 = +0xC58 (first
+  pick +0xDF4 / +0xB6C). The one on screen is the first entry of a 12-byte two-entry list at +0x224 (object, id, ?),
+  swapped at every tag (found in Training > Tag Team Practice by diffing GAMEINFO across 4 tags; the benched fighter
+  waits off screen with action 0x4208). fight.c fighter_obj()/fighter_key() (exported, used by fatality.c and the
+  frame data in imgui.c) take the active one; a one-on-one has no partner and +0x224 = +0xDF4. On a swap the side's
+  health tones, dealt baseline and the combo on it restart; "<Name> tags in" only with speech in fights on; F6 adds
+  ", partner Scorpion 88 percent". Tag flag GAMEINFO+13436 (Lauta). Verified: click rate after tagging Liu Kang in
+  = 9.0/s (his distance; old code 6.3/s from the benched Scorpion), log "fight: tag, me now Liu Kang", 209's tag.
+- Test Your Sight: heads, cups and skulls are all class 0x820b4148; heads and cups rest at height 100.0, skulls at
+  102.0 (each with a twin 0.2 higher). The arm now takes any 95-106 height, drops the upper twin, and marks lifted
+  ones by rising 4 over their own rest. Positions named for any count ("the cup 2nd from the left", "far right",
+  "middle"); pitch rises C4..C5 left to right with the pan; the tone stays 4 s into the pick (shuffle ends just before
+  "Select Cup"); the spotlight is read once settled 3 polls (it spawned elsewhere: "left" was said for the middle),
+  with a tick at the same pitch/pan. Noun from [TowerMission] TEST_YOUR_SIGHT_DETAILS_CUPS/HEADS/SKULLS. Log line
+  "sight: the followed cup rests at <slot>" lets a bot play (scratch tys.py). Won by bot from that line: 246 (7 cups,
+  twice), 222, 192, 162, 132, 102, 72, 42, 12. 270 (7 cups, fastest) not run.
+- Unlock popup ([Unlocked] congrats + message + item + [UnlockMsgBox] NavAccept) was taken for a screen build and
+  silent; now "CONGRATULATIONS! You have unlocked ... Test Your Sight. Select: Continue".
+- RE: menudebug's "SCRIPT <name>" lines now also give the script object and its static data ([script+0x84]).
+- Opponent states (towerlight.c tower_state_poll, slot 6): fighter object +0x7860 = 1 while "powered"/red: 152 Smoke
+  (also speed +0xF4 1.5; red 4 s / normal 10 s; screenshot matched), 219 Cyrax (red 3 s / 8 s; by damage: 21 hits
+  hurt him at 0, 9 reflected onto the bot at 1). 209: orange_you_glad_i_came_mission data +0x1B4, 0 orange (Scorpion's
+  hits hurt: 37 of 38 damaging hits at 0), 1 blue (Sub-Zero); flips every 10 s, starts at 0 for ~0.3 s before blue
+  (400 ms settle). Tint not visible in screenshots. Cues: red = falling square alarm + pulsing reed hum from their side,
+  normal = soft rising pair; blue = high bells, orange = low reed pair, + low buzz and "Blue, tag" when the fighter in
+  can't hurt him, chime after the right tag. Words the first times only.
+- (51 and the other falls are solved in the next section.)
+- Still visual-only after that section: see its last item.
+
+## Falling hazards and floor fire (2026-11-30 later, user: "keep working on challenge tower"; deployed, not released)
+hazard.c (new). Notes for the next round of RE are here; the module header has the design.
+- Falling things are pooled effect actors of class 0x82152140 (same class as the Sight spotlight and hit sparks), not
+  in the level actor list (static TArray 0x83422D0C) and not in the fighters' +0x284/+0x28C projectile slot. Found by
+  screenshots (frame-describer saw a white sparkle column ~0.5 s after a drop) then tracking every 0x82152140 actor.
+  Heights: ice 400-500 up, meteors 300-470, rocks ~300, missiles ~630; ~300/s down. Meteors slant steadily (14-24
+  sideways per 25 down), 212's background meteors sit at depth 125-160, flames at 35, real drops land at depth 0-20.
+  The heap scan for the class takes ~15 ms in C (2 s in Python).
+- Landings logged by the mod: "hazard: landed at X, me Y (D away), health a -> b [HIT]" (HIT = my health fell within
+  400 ms). Ice hit at 1, not at 39-68 -> radius 50; meteors 34-64 -> 80; missiles 12, 17 -> 60; rocks guess 70.
+- rain_of_ice_start_proc data +0x478 (new value at each drop) is NOT the landing place in any frame tried; not used.
+- Enabled by entry script name (k_haz in hazard.c). Test switch: MK9Access\hazard_any.txt turns the falling detector
+  on in every tower challenge (at mission_init) to try new ones; removed from the game folder after testing.
+- Floor fire: three spots per round = groups of 0x82152140 actors at depth ~35, height 0; ~0.7 s later they rise to
+  ~45 for ~2.5 s. floor_of_flame_start_proc data +0x154.. = on/off timers (7.3 / 0) and handles, no places.
+  154 Home Team Advantage reuses it (looks up floor_of_flame_invulnerable_player). Fire radius 70 is a guess.
+- Verified by bot (detector log + audiorec): 51, 100, 212, 242, 262, 297 detections; 297 whistle in the mix at
+  1400 Hz falling to ~480; 176/154 fire spots found, "burning" when they rise. Not heard by a person.
+- menudebug SCRIPT lines now repeat when a name comes back in a new script object (Retry gives new data addresses).
+- 281 Rock Your World, 52 Psychosis, 113, 208, 260: only the camera tilts/flips - nothing to add for blind play.
+- Still open: 92 Storm Front (lightning: short falls from ~120, filtered out; no strike place found), 141 Magnetic
+  Floor (no 5 s "stuck" field found; my fighter diff in NOTES output not conclusive), 117 Power Up items (not found;
+  the falling detector stays quiet there, so 212's items don't trigger false warnings), 61/265 buckets (carnage_carnival
+  script data static; the 30 s round ends before a 2 s Python scan pair - needs an in-mod scan), 221 red zombies
+  (+0x7860 stayed 0 on three zombies; may need a red one), 11 invisible Reptile, 143 darkness, 270 Sight not run.
+  Bot pitfalls this round: the CPU wins while the bot stands still (keep health topped up with WriteProcessMemory, only
+  on test saves), a won/failed challenge's Continue moves the tower to the next card, and tower.goto() misreads the
+  current card - scratch tryc.py's card-by-card walk was reliable.
+- Also open: a "Damage Boost" ([TowerIcons]) is spoken at the start of 51 and 192 (Test Your Sight) - unknown whether
+  it is a real HUD badge. 105/259 invisible Smoke need nothing (the distance cue tracks him).

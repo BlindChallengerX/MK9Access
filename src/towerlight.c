@@ -33,6 +33,7 @@
  */
 #include "access.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #define SLOT_LIGHT 5
@@ -43,7 +44,25 @@
 #define R_OUT      130.0f
 
 static volatile uint32_t s_script;    /* set on the game thread by the lookup hook */
-static volatile int s_qte;             /* a button-prompt challenge is running (same hook) */
+static volatile int s_qte;
+/* An opponent state only seen on screen (2026-11-30, forum report "many tower challenges still not accessible"):
+ *   152 Together Forever (Noob against Smoke): "Smoke is faster and hits harder when he turns red". Found by diffing
+ *   Smoke's fighter object over 40 s: while red its speed scale (+0xF4) is 1.5 instead of 1.0 and +0x7860 is 1;
+ *   red about 4 s, then 10 s normal (screenshots matched: red at 1.5). */
+/*   209 Orange You Glad I Came (Sub-Zero and Scorpion, tag, against Shao Kahn): "When Shao Kahn is blue only
+ *   Sub-Zero's attack will do damage. When orange only Scorpion's". The game looks up orange_you_glad_i_came_mission;
+ *   its script data + 0x1B4 flips 0 / 1 every 10 s. Checked by damage (bot hitting him for 60 s): Scorpion's 37 hits
+ *   that hurt all came at 0, so 0 = orange (Scorpion), 1 = blue (Sub-Zero). The tint itself is too faint to see in
+ *   screenshots of the dark stage. */
+/*   219 Red Light Green Light (Kabal against Cyrax): "When your opponent is red, damage will be reflected back at
+ *   you". Cyrax's fighter object has the same flag as Smoke: +0x7860 = 1 for 3 s, then 0 for 8 s (speed unchanged). */
+enum { ST_NONE, ST_SMOKE_RED, ST_KAHN_COLOUR, ST_CYRAX_RED };
+static volatile int s_state;
+static volatile uint32_t s_state_script;
+#define D_KAHN     0x1B4u
+#define SLOT_STATE 6
+#define O_SPEED    0xF4u
+#define O_POWERED  0x7860u             /* a button-prompt challenge is running (same hook) */
 static int s_qte_n;                    /* prompts answered right in this try */
 static volatile int s_kind;            /* 1 Ancestral Light (the opponent must be in it), 2 Healing Light (you heal in it) */
 static uint32_t s_used;                /* the script the cue runs from */
@@ -66,10 +85,15 @@ void light_lookup(const char *name, uint32_t script) {
      * practice HUD. The game looks the challenge's entry function up by name right after "mission_init"
      * ("pulling_my_strings"); its prompt functions (p_pulling_my_strings_qte) are called directly. */
     if (!_strnicmp(name, "pulling_my_strings", 18) || !_strnicmp(name, "puppet_master", 13)) { s_qte = 1; s_qte_n = 0; }
+    hazard_lookup(name);
+    /* opponent states only seen on screen (tower_state_poll) */
+    if (!strcmp(name, "together_forever")) s_state = ST_SMOKE_RED;
+    if (!strcmp(name, "redlight_greenlight")) s_state = ST_CYRAX_RED;
+    if (!strcmp(name, "orange_you_glad_i_came_mission")) { s_state = ST_KAHN_COLOUR; s_state_script = script; }
 }
 
 /* a menu came up (tower card, main menu): whatever challenge ran is over */
-void light_reset(void) { s_script = 0; s_kind = 0; s_qte = 0; }
+void light_reset(void) { s_script = 0; s_kind = 0; s_qte = 0; s_state = ST_NONE; s_state_script = 0; hazard_reset(); }
 
 int tower_qte(void) { return s_qte; }
 
@@ -149,4 +173,73 @@ void light_poll(float mx, float ox, float vol) {
     s_on = 1;
 }
 
-void light_quiet(void) { off(); }
+static int s_st_on = -1, s_st_snd, s_st_told;
+static void state_off(void) { if (s_st_snd) { hum_set(SLOT_STATE, 220, 0, 0, W_SOFT); hum_trem(SLOT_STATE, 0); s_st_snd = 0; } }
+
+/* 209: Shao Kahn's colour, 0 orange, 1 blue, -1 unknown */
+static int kahn_colour(void) {
+    uint32_t scr = s_state_script;
+    if (!scr || !guest_ok(scr + S_DATA, 4)) return -1;
+    uint32_t data = g32(scr + S_DATA);
+    if (data < 0x40000000u || !guest_ok(data + D_KAHN, 4)) return -1;
+    uint32_t v = g32(data + D_KAHN);
+    return v <= 1 ? (int)v : -1;
+}
+
+/* fight.c, every live poll: op = the opponent's fighter object, pan = their side */
+void tower_state_poll(uint32_t op, float pan, float vol) {
+    int st = s_state;
+    if (st == ST_NONE || !op || !guest_ok(op + O_POWERED, 4)) { state_off(); s_st_on = -1; return; }
+    if (st == ST_KAHN_COLOUR) {
+        /* each change: blue = two high bell notes, orange = two low warm notes, from his side; then, when the fighter
+         * tagged in can't hurt him now, a buzz (tag); words the first times, and the tag hint each time it's needed */
+        int c = kahn_colour();
+        char me[48]; fighter_key(0, me, sizeof me);
+        int sub = !_stricmp(me, "CHAR_SUBZERO"), scorp = !_stricmp(me, "CHAR_SCORPION");
+        int wrong = c == 1 ? scorp : c == 0 ? sub : 0;
+        static int s_wrong = -1, s_cand = -1;
+        static DWORD s_cand_t;
+        if (c < 0) { s_st_on = -1; s_cand = -1; return; }
+        /* held 400 ms: as the fight starts the value is 0 for a moment before the script sets the first colour */
+        if (c != s_cand) { s_cand = c; s_cand_t = GetTickCount(); }
+        if (c != s_st_on && GetTickCount() - s_cand_t >= 400) {
+            s_st_on = c;
+            log_line("tower: Shao Kahn %s (me %s)", c ? "blue" : "orange", me);
+            if (c) { tone_at(0, 1319, 1319, 0.10f, 0.06f * vol, pan, W_SINE); tone_at(0.12f, 1760, 1760, 0.16f, 0.06f * vol, pan, W_SINE); }
+            else { tone_at(0, 330, 330, 0.12f, 0.08f * vol, pan, W_REED); tone_at(0.14f, 247, 247, 0.18f, 0.08f * vol, pan, W_REED); }
+            if (wrong) { tone_at(0.40f, 147, 147, 0.10f, 0.07f * vol, 0, W_SQUARE); tone_at(0.55f, 147, 147, 0.10f, 0.07f * vol, 0, W_SQUARE); }
+            char m[96];
+            if (s_st_told < 2) snprintf(m, sizeof m, "Shao Kahn is %s: only %s hurts him%s", c ? "blue" : "orange", c ? "Sub-Zero" : "Scorpion", wrong ? ". Tag." : ".");
+            else snprintf(m, sizeof m, "%s", wrong ? (c ? "Blue, tag" : "Orange, tag") : "");
+            if (m[0]) { s_st_told++; int was = speech_force(1); speak_utf8(m, 0); speech_force(was); }
+            s_wrong = wrong;
+        } else if (wrong != s_wrong) {
+            s_wrong = wrong;                       /* tagged: a short confirm when it's the right fighter now */
+            if (!wrong) { tone_at(0, 1047, 1047, 0.05f, 0.05f * vol, 0, W_SINE); tone_at(0.06f, 1568, 1568, 0.07f, 0.05f * vol, 0, W_SINE); }
+        }
+        return;
+    }
+    int on = 0;
+    if (st == ST_SMOKE_RED) on = g32(op + O_POWERED) == 1 || rdf(op + O_SPEED) > 1.2f;
+    else if (st == ST_CYRAX_RED) on = g32(op + O_POWERED) == 1;
+    if (on != s_st_on) {
+        int first = s_st_on < 0;
+        s_st_on = on;
+        log_line("tower: opponent state %s (speed %.2f, flag %u)", on ? "on" : "off", rdf(op + O_SPEED), g32(op + O_POWERED));
+        if (first && !on) return;                  /* the fight starts normal: nothing to say */
+        /* turned red: a falling alarm pair from their side; back to normal: a soft rising pair */
+        if (on) { tone_at(0, 880, 880, 0.08f, 0.08f * vol, pan, W_SQUARE); tone_at(0.10f, 659, 659, 0.12f, 0.08f * vol, pan, W_SQUARE); }
+        else { tone_at(0, 392, 392, 0.07f, 0.06f * vol, pan, W_SOFT); tone_at(0.08f, 523, 523, 0.10f, 0.06f * vol, pan, W_SOFT); }
+        if (s_st_told < 4) {                       /* words for the first two turns, to learn the sounds */
+            s_st_told++;
+            int was = speech_force(1);
+            if (st == ST_CYRAX_RED) speak_utf8(on ? "Cyrax is red. Don't hit him." : "Cyrax is normal. Hit him.", 0);
+            else speak_utf8(on ? "Smoke turned red. Stay away." : "Smoke is back to normal.", 0);
+            speech_force(was);
+        }
+    }
+    if (on) { hum_set(SLOT_STATE, 233, 0.045f * vol, pan, W_REED); hum_trem(SLOT_STATE, 0.8f); s_st_snd = 1; }
+    else state_off();
+}
+
+void light_quiet(void) { off(); state_off(); }
