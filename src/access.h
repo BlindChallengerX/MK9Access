@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "rex_mod.h"
 
-#define MOD_VERSION "1.0.24"
+#define MOD_VERSION "1.0.25"
 
 extern wchar_t g_game_dir[MAX_PATH];   /* folder of mk9.exe, with trailing backslash */
 extern wchar_t g_mod_dir[MAX_PATH];    /* g_game_dir + "MK9Access\" */
@@ -97,6 +97,7 @@ void im_shutdown(void);
 void im_dump(void);
 void im_poll(void);
 int im_menu_on(void);
+int im_window_focused(void);
 void menu_port_closed(void);
 extern const wchar_t k_name_hint[];
 extern volatile int g_loaded_said;     /* "MK9 Access loaded" has been said */

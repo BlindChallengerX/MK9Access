@@ -642,7 +642,7 @@ void menu_port_closed(void) {
 }
 static void say_raw(const char *first, const char *then) {
     if (!first[0]) return;
-    if (im_menu_on()) {
+    if (im_window_focused()) {
         snprintf(g_muted, sizeof g_muted, "%s", first); g_muted_t = GetTickCount();
         log_line("QUIET (port window): %s", first);
         return;

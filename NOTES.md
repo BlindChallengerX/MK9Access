@@ -1287,3 +1287,10 @@ read by F5. Not heard by the user.
 F2 options audit (section above). Commit 9c75d3c, GitHub v1.0.24 (1529 files, Defender clean); a 1.0.23 scratch folder
 (dummy mk9.exe, -Installed 99.0.0) self-updated from GitHub by a hand run (4 changed files; settings.txt + mk9.toml kept).
 Zip recycled. Game folder on 1.0.24.
+
+## 1.0.25 hotfix (2026-11-30): main menu silent in 1.0.24
+menu.c's new mute ("don't talk over a port window") used im_menu_on(), which is also true on the main menu: the port draws
+its social links bar there (ImGui buttons, never focusable), so every main menu line was "QUIET (port window)". Now
+im_window_focused(): the ImGui focused item (NavId) was drawn in the last 300 ms. The muted line is said when that focus
+ends (also on the main menu, where the bar keeps ImGui text on screen). Fresh-start bot check: main menu read, F1
+open/close, nothing muted. Found while starting the wall sounds work.

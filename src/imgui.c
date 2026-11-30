@@ -669,6 +669,12 @@ static int g_niview;
 static volatile DWORD g_menu_text_t;    /* last frame with port-screen text (the Practice panels don't count) */
 
 int im_menu_on(void) { return g_ready && GetTickCount() - g_menu_text_t < 300; }
+/* A port window has the keyboard: its focused item was drawn just now. im_menu_on() is also true on the main menu,
+ * where the port draws its social links bar (ImGui buttons, never focusable): muting the game's menu speech on
+ * im_menu_on() silenced the whole main menu in 1.0.24. */
+static volatile DWORD g_focus_t;
+int im_window_focused(void) { return g_ready && GetTickCount() - g_focus_t < 300; }
+static int g_had_focus;
 static uint32_t g_said_nav;
 static char g_said_item[1024];
 static int g_said_tab = -1;             /* the open tab last said */
@@ -1788,11 +1794,18 @@ void im_poll(void) {
         /* gone for a moment (the corners and the Practice panels may still be drawn) */
         if (GetTickCount() - window_t > 300 && (g_screen_sig[0] || g_nprev)) {
             if (g_loaded_said && im_name_prompt_open()) speak(L"Online window hidden. F1 shows it again.", 1);
-            else menu_port_closed();             /* the game's menu line kept quiet while the window was up */
+            if (g_had_focus) { g_had_focus = 0; menu_port_closed(); }   /* the game's menu line kept quiet meanwhile */
             g_said_nav = 0; g_said_item[0] = 0; g_screen_sig[0] = 0; g_nprev = 0; g_pend_on = 0;
             g_said_tab = -1; g_said_title[0] = 0;   /* the tabs stay known: the same window reopens tabbed */
         }
         return;
+    }
+    {   /* a port window with the keyboard (see im_window_focused); when it lets go, the game's muted menu line */
+        uint32_t fn = nav_id();
+        int f = fn && view_item(fn) && interactive;
+        if (f) g_focus_t = GetTickCount();
+        if (g_had_focus && !f && GetTickCount() - g_focus_t > 300) { g_had_focus = 0; menu_port_closed(); }
+        else if (f) g_had_focus = 1;
     }
     tabs_scan();
     preset_in_use();                     /* keeps mk9.toml's save count current (a change is said with "Saved") */
