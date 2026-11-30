@@ -1311,3 +1311,7 @@ one hum for both fighters (the nearer decides), off at a KO, in the pause menu, 
 - Verified by bot in Practice on both arenas: both corners (View + Left / Right resets), hum on near 373 from the wall,
   off mid-stage, silent while paused and back on resume, key and menu toggles. Not heard by the user.
 - Test gotcha: the F4 menu opens on its last item; the bot turned X-ray sounds off once (put back).
+
+## 1.0.26 released 2026-11-30
+Wall sounds (section above). Commit 9d2a17c, GitHub v1.0.26 (1533 files, Defender clean); a 1.0.25 scratch folder (dummy
+mk9.exe, -Installed 99.0.0) self-updated from GitHub by a hand run (8 changed files; settings.txt + mk9.toml kept). Zip recycled.
