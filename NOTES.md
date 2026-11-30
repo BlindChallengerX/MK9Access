@@ -1238,7 +1238,7 @@ Tag radar, every Test Your Sight table, unlock popups, 152/219/209 colour cues, 
 above). Commit 9158025, GitHub v1.0.23 (1529 files, Defender clean); a 1.0.22 scratch folder (dummy mk9.exe,
 -Installed 99.0.0) self-updated from GitHub by a hand run (4 changed files; settings.txt + mk9.toml kept). Zip recycled.
 
-## F2 options audit (2026-11-30, user: "go over everything in the F2 menu"; deployed, not committed or released)
+## F2 options audit (2026-11-30, user: "go over everything in the F2 menu"; released in 1.0.24)
 Walked every tab (Graphics, Controls, Display and language, Online, About, Support me) by bot on the test saves, changed
 values (combos, presets, checkboxes, key capture, default keys) and checked mk9.toml after each; the user's mk9.toml was
 backed up (work\mk9.toml.before-f2audit) and put back. Every change the port made was right; the reading had gaps:
@@ -1282,3 +1282,8 @@ backed up (work\mk9.toml.before-f2audit) and put back. Every change the port mad
 Not done / known: Tab in F2 only cycles the tabs (arrows reach the settings; README says so); the Game language combo
 did not switch F2's own words to Portuguese live (port behaviour). The "Can't donate?..." paragraph on Support me is only
 read by F5. Not heard by the user.
+
+## 1.0.24 released 2026-11-30
+F2 options audit (section above). Commit 9c75d3c, GitHub v1.0.24 (1529 files, Defender clean); a 1.0.23 scratch folder
+(dummy mk9.exe, -Installed 99.0.0) self-updated from GitHub by a hand run (4 changed files; settings.txt + mk9.toml kept).
+Zip recycled. Game folder on 1.0.24.
