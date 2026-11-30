@@ -631,8 +631,22 @@ static void say(const char *first0, const char *then0) {
     fix_dots(then0 ? then0 : "", then, sizeof then);
     say_raw(first, then0 ? then : NULL);
 }
+/* While a port window (F2 options, F1 online) is up the game behind it gets no input: what changes there on its own
+ * (the title's attract demo, "Loading", "Press Start") talked over the window (audit 2026-11-30). Kept quiet, and the
+ * last such line is said when the window closes, so the player hears where they are. */
+static char g_muted[1600];
+static DWORD g_muted_t;
+void menu_port_closed(void) {
+    if (g_muted[0] && GetTickCount() - g_muted_t < 120000) speak_utf8(g_muted, 0);
+    g_muted[0] = 0;
+}
 static void say_raw(const char *first, const char *then) {
     if (!first[0]) return;
+    if (im_menu_on()) {
+        snprintf(g_muted, sizeof g_muted, "%s", first); g_muted_t = GetTickCount();
+        log_line("QUIET (port window): %s", first);
+        return;
+    }
     int dup = !_stricmp(first, g_said) && GetTickCount() - g_said_t < 400;
     if (!dup) {
         snprintf(g_said, sizeof g_said, "%s", first); g_said_t = GetTickCount();

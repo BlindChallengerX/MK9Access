@@ -1237,3 +1237,48 @@ hazard.c (new). Notes for the next round of RE are here; the module header has t
 Tag radar, every Test Your Sight table, unlock popups, 152/219/209 colour cues, falling hazards + floor fire (sections
 above). Commit 9158025, GitHub v1.0.23 (1529 files, Defender clean); a 1.0.22 scratch folder (dummy mk9.exe,
 -Installed 99.0.0) self-updated from GitHub by a hand run (4 changed files; settings.txt + mk9.toml kept). Zip recycled.
+
+## F2 options audit (2026-11-30, user: "go over everything in the F2 menu"; deployed, not committed or released)
+Walked every tab (Graphics, Controls, Display and language, Online, About, Support me) by bot on the test saves, changed
+values (combos, presets, checkboxes, key capture, default keys) and checked mk9.toml after each; the user's mk9.toml was
+backed up (work\mk9.toml.before-f2audit) and put back. Every change the port made was right; the reading had gaps:
+- Help missing from "Frames drawn" down (and the last rows of other tabs): ImGui only scrolls the focus just into view,
+  so the grey help under it was never drawn. h_itemadd now scrolls a newly focused item to 30 % of its window by writing
+  ImGuiWindow ScrollTarget/ratio/snap (offsets parsed from the DLL's SetScrollFromPosY/SetScrollHereY; mk9.exe has no
+  SetScrollHereY, the port never calls it). Also fixed a combo half under the edge reading as "text box".
+- IMT_LEN 240 -> 640: Input delay's help (330 chars) was cut.
+- Combos: BeginCombo and Selectable hooked; their mk9.exe prologues differ from the DLL's (one more xmm saved), found as
+  the first call after the LEA of "##value" and the next call after `xor r8d,r8d`. ", combo box"; the list opens on the
+  value in use (NavId moved there; the port has no SetItemDefaultFocus) and reads "480p, in use, 1 of 5".
+- Change confirmation: a value is said only once it holds two frames (the frame a list closes still shows the old value:
+  "The keyboard controls, Player 1" was said after choosing Player 2, and the new value never). After a change: the value
+  without the help, ". Saved." when mk9.toml's write time moved, plus "It applies when you start the game again." when the
+  help says so (en "opened again", es "volver a abrir", pt "abrir o jogo de novo", or PS Vita). Buttons that save without
+  changing their words (Back to the default keys) say "<button>. Saved." Presets: ". Saved." too.
+- A focused item that disappears (a key's Change -> Cancel, a new id; the Two players checkbox changes id) is not read
+  until the 300 ms relocation; relocation to the same place counts as a change ("Front Punch (1), X, H, Change. Saved.").
+- Lines a press or a scroll brings (ticking Two players adds a whole table) are not read as news for 600 / 500 ms.
+- Footer ("<x>: saved" green/red, "Changes apply at once and are saved in mk9.toml.") no longer glued to each tab's last
+  item. Table heading rows: "Table columns: Action, Controller, Keys" (also the empty 4th cell, was "text box"); the online
+  table's heading reads "Online buttons. In online fights the game always uses..." first. "Connected controllers: Player 1:
+  XInput Controller" kept in the PS Vita row's help (white lines in the middle of a help are kept, a white last line is the
+  next row's heading).
+- "k of n on this row" when a row has more items (Play with the keyboard + The keyboard controls combo, which Down skips;
+  the presets; About's three buttons).
+- Preset descriptions read from a table in the mod (the port shows them only as a mouse tooltip), en/es/pt.
+- Link buttons (Support me: Ko-fi, Discord, WhatsApp, Instagram, Kick, YouTube, X; About's networks): ImGui 1.92's
+  InvisibleButton is out of keyboard/pad navigation unless ImGuiButtonFlags_EnableNav (1<<3); the port's SocialButton
+  ("##social") doesn't pass it, so nothing could reach them. h_invis adds the flag for "##social" only (found as the call
+  after that string). Their words arrive with id 0 while focused: taken from the text inside the box. ", link: Enter opens
+  it in your web browser"; About's "Support the project" opens the Support me tab.
+- Notes the port doesn't give: unticking Play with the keyboard ("The keyboard does not control the game now..."); the
+  update checkbox / Check now / Update now ("MK9 Access already updates the game...").
+- View, not Back: "Practice's position reset (View)", "press View in Practice", keys table "View button, View button, Tab".
+- Ctrl+Tab on the first F2 opening of a run (no arrow pressed yet) named the tab but its Enter did nothing: an Up arrow is
+  now sent first (Ctrl+Tab then works; checked in F1 too).
+- Game menu speech (menu.c say_raw) is muted while a port window is up (the title's attract demo said "Press Start",
+  "Loading" over F2) and the last muted line is said when the window closes. fight.c "<Name> tags in" (attract demo tag
+  matches) only with speech in fights on and no port window, as its comment always said.
+Not done / known: Tab in F2 only cycles the tabs (arrows reach the settings; README says so); the Game language combo
+did not switch F2's own words to Portuguese live (port behaviour). The "Can't donate?..." paragraph on Support me is only
+read by F5. Not heard by the user.

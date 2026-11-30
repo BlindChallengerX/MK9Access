@@ -36,6 +36,22 @@ typedef void (__cdecl *render_fn)(void);
 typedef void *(__cdecl *ctx_fn)(void);
 typedef char (__cdecl *checkbox_fn)(const char *label, char *v);
 typedef char (__cdecl *tabitem_fn)(const char *label, char *p_open, int flags);
+typedef char (__cdecl *combo_fn)(const char *label, const char *preview, int flags);
+typedef char (__cdecl *selectable_fn)(const char *label, char selected, int flags, const ImVec2 *size);
+static combo_fn o_combo;
+static selectable_fn o_selectable;
+/* ImGuiWindow's scroll fields (read from the DLL's SetScrollFromPosY / SetScrollHereY: mk9.exe has no SetScrollHereY
+ * of its own, the port never calls it): Pos.y, the two title/menu bar heights, Scroll.y, ScrollTarget.y, its centre
+ * ratio, its edge snap; ctx's Style.ItemSpacing.y */
+static uint32_t g_w_posy, g_w_deco1, g_w_deco2, g_w_scrolly, g_w_target, g_w_ratio, g_w_snap, g_c_spacing;
+static int g_scroll_ok;
+static void *t_combo, *t_selectable, *t_invis;
+typedef char (__cdecl *invis_fn)(const char *str_id, const ImVec2 *size, int flags);
+static invis_fn o_invis;
+static int g_link_state;                /* render thread: inside a "##social" link button (InvisibleButton) */
+static int g_sel_state;                 /* render thread: inside ImGui::Selectable, 1 not selected / 2 selected */
+static int g_in_tab;                    /* render thread: inside ImGui::BeginTabItem */
+static uint32_t g_scrolled_nav;         /* render thread: the focused item last scrolled to */
 typedef char (__cdecl *inputtext_fn)(const char *label, char *buf, size_t buf_size, int flags, void *callback, void *user_data);
 static inputtext_fn o_inputtext;
 static void *t_inputtext;
@@ -58,14 +74,16 @@ static uint32_t g_off_io = 0x28;        /* ImGuiContext.IO; io.ConfigFlags is it
 static int g_ready;
 
 #define IMT_MAX 256
-#define IMT_LEN 240
+#define IMT_LEN 640   /* F2 help texts run to 330 characters (Input delay); 240 cut them */
 typedef struct { char s[IMT_LEN]; uint32_t id; float x, y; uint32_t col; int ord; const void *dl; } ImT;   /* ord: draw order; dl: its window's draw list */
 static ImT g_build[IMT_MAX], g_done[IMT_MAX];
 static int g_nbuild, g_ndone;
 /* every item's box (a text box has no text of its own: its row is found by the box) */
 /* check: 0, 1 off, 2 on; tab: 0, 1 a tab, 2 the open tab (ImGui::BeginTabItem); dl: its window's draw list */
 /* buf: a text box's own buffer (ImGui::InputText), read with ReadProcessMemory: its text is not drawn through AddText */
-typedef struct { uint32_t id; float x0, y0, x1, y1; int check, tab; const void *dl; char lab[48]; const char *buf; int bufsz; } ImItem;
+/* combo: 1 a combo box (ImGui::BeginCombo), 2 its list open; sel: 1 a list choice, 2 the one in use (ImGui::Selectable) */
+/* link: one of the port's link buttons (Ko-fi, Discord, the socials): Enter opens a web page */
+typedef struct { uint32_t id; float x0, y0, x1, y1; int check, tab, combo, sel, link; const void *dl; char lab[48]; const char *buf; int bufsz; } ImItem;
 #define IMI_MAX 512
 static ImItem g_ibuild[IMI_MAX], g_idone[IMI_MAX];
 static int g_nibuild, g_nidone;
@@ -196,6 +214,123 @@ static void *find_inputtext(HMODULE rt) {
     return NULL;
 }
 
+/* ImGui::BeginCombo and ImGui::Selectable in mk9.exe: their prologues differ from the DLL's (one more xmm saved). The
+ * port's F2 options draw every choice list as BeginCombo("##value", shown) then, per choice, Selectable(label, sel, 0,
+ * &size): the first call after the LEA of "##value" is BeginCombo, the next call loaded with xor r8d,r8d (flags 0) is
+ * Selectable. Both are checked for ImGui's 8-push prologue and the GetCurrentWindow write (C6 80 CE 00 00 00 01). */
+static int imgui_like(const uint8_t *f) {
+    static const uint8_t pro[] = { 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53 };
+    static const uint8_t wa[] = { 0xC6, 0x80, 0xCE, 0x00, 0x00, 0x00, 0x01 };
+    if (f < g_text_lo || f + 0x80 > g_text_hi || memcmp(f, pro, sizeof pro)) return 0;
+    for (int i = 0; i < 0x70; i++) if (!memcmp(f + i, wa, sizeof wa)) return 1;
+    return 0;
+}
+/* The first call after the LEA of a string in mk9.exe's code whose target starts like an ImGui widget (writes
+ * window->WriteAccessed: C6 8x CE 00 00 00 01 near its start) */
+static void *call_after_string(const char *needle) {
+    if (!g_text_lo) return NULL;
+    static const uint8_t wa[] = { 0xCE, 0x00, 0x00, 0x00, 0x01 };
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(exe + ((IMAGE_DOS_HEADER *)exe)->e_lfanew);
+    IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
+    size_t nl = strlen(needle) + 1;
+    for (int si = 0; si < nt->FileHeader.NumberOfSections; si++, sec++) {
+        if (!memcmp(sec->Name, ".text", 5) || !(sec->Characteristics & IMAGE_SCN_MEM_READ)) continue;
+        uint8_t *lo = exe + sec->VirtualAddress, *hi = lo + sec->Misc.VirtualSize;
+        for (uint8_t *str = lo; str + nl <= hi; str++) {
+            if (*str != (uint8_t)needle[0] || memcmp(str, needle, nl)) continue;
+            for (uint8_t *q = g_text_lo; q + 7 <= g_text_hi; q++) {
+                if ((q[0] != 0x48 && q[0] != 0x4C) || q[1] != 0x8D || (q[2] & 0xC7) != 0x05) continue;
+                int32_t disp; memcpy(&disp, q + 3, 4);
+                if (q + 7 + disp != str) continue;
+                for (uint8_t *c = q + 7; c < q + 48 && c + 5 <= g_text_hi; c++) {
+                    if (*c != 0xE8) continue;
+                    int32_t rel; memcpy(&rel, c + 1, 4);
+                    uint8_t *f = c + 5 + rel;
+                    if (f < g_text_lo || f + 0x60 > g_text_hi) break;
+                    for (int i = 0; i < 0x50; i++)
+                        if (f[i] == 0xC6 && (f[i + 1] & 0xF8) == 0x80 && !memcmp(f + i + 2, wa, sizeof wa)) {
+                            log_line("imgui: call after \"%s\" at exe+%llx", needle, (unsigned long long)(f - exe));
+                            return f;
+                        }
+                    break;
+                }
+            }
+        }
+    }
+    log_line("imgui: no call after \"%s\"", needle);
+    return NULL;
+}
+
+static void find_combo(void **combo, void **selectable) {
+    *combo = *selectable = NULL;
+    if (!g_text_lo) return;
+    uint8_t *exe = (uint8_t *)GetModuleHandleW(NULL);
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(exe + ((IMAGE_DOS_HEADER *)exe)->e_lfanew);
+    IMAGE_SECTION_HEADER *sec = IMAGE_FIRST_SECTION(nt);
+    static const char needle[] = "##value";
+    for (int si = 0; si < nt->FileHeader.NumberOfSections; si++, sec++) {
+        if (!memcmp(sec->Name, ".text", 5) || !(sec->Characteristics & IMAGE_SCN_MEM_READ)) continue;
+        uint8_t *lo = exe + sec->VirtualAddress, *hi = lo + sec->Misc.VirtualSize;
+        for (uint8_t *str = lo; str + sizeof needle <= hi; str++) {
+            if (*str != '#' || memcmp(str, needle, sizeof needle)) continue;
+            for (uint8_t *q = g_text_lo; q + 7 <= g_text_hi; q++) {
+                if ((q[0] != 0x48 && q[0] != 0x4C) || q[1] != 0x8D || (q[2] & 0xC7) != 0x05) continue;
+                int32_t disp; memcpy(&disp, q + 3, 4);
+                if (q + 7 + disp != str) continue;
+                uint8_t *bc = NULL, *c = q + 7;
+                for (; c < q + 64 && c + 5 <= g_text_hi; c++)
+                    if (*c == 0xE8) { int32_t rel; memcpy(&rel, c + 1, 4); bc = c + 5 + rel; break; }
+                if (!bc || !imgui_like(bc)) continue;
+                for (uint8_t *d = c + 5; d < c + 0x300 && d + 16 <= g_text_hi; d++) {
+                    if (d[0] != 0x45 || (d[1] != 0x31 && d[1] != 0x33) || d[2] != 0xC0) continue;   /* xor r8d,r8d */
+                    for (uint8_t *e = d + 3; e < d + 12; e++) {
+                        if (*e != 0xE8) continue;
+                        int32_t rel; memcpy(&rel, e + 1, 4);
+                        uint8_t *f = e + 5 + rel;
+                        if (f != bc && imgui_like(f)) {
+                            *combo = bc; *selectable = f;
+                            log_line("imgui: BeginCombo at exe+%llx, Selectable at exe+%llx (by \"##value\")",
+                                     (unsigned long long)(bc - exe), (unsigned long long)(f - exe));
+                            return;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    log_line("imgui: BeginCombo/Selectable not found (combo boxes read without their lists' marks)");
+}
+
+/* The scroll fields, from the DLL's SetScrollFromPosY (subss xmm0,[rax+d] x2; addss xmm0,[rax+d]; movss [rax+d],xmm0;
+ * movss [rax+d],xmm1; mov dword [rax+d],0) and SetScrollHereY (movss xmm4,[rcx+spacing]; subss xmm4,[rax+Pos.y]) */
+static void read_scroll_offsets(HMODULE rt) {
+    const uint8_t *f = (const uint8_t *)GetProcAddress(rt, "?SetScrollFromPosY@ImGui@@YAXMM@Z");
+    const uint8_t *h = (const uint8_t *)GetProcAddress(rt, "?SetScrollHereY@ImGui@@YAXM@Z");
+    if (!f || !h) return;
+    int nsub = 0, got = 0;
+    for (int i = 0; i < 80; i++) {
+        uint32_t d; memcpy(&d, f + i + 4, 4);
+        if (f[i] == 0xF3 && f[i + 1] == 0x0F && f[i + 2] == 0x5C && f[i + 3] == 0x40) { d = f[i + 4]; if (nsub == 0) g_w_deco1 = d; else g_w_deco2 = d; nsub++; i += 4; }   /* [rax+disp8] */
+        else if (f[i] == 0xF3 && f[i + 1] == 0x0F && f[i + 2] == 0x5C && f[i + 3] == 0x80) { if (nsub == 0) g_w_deco1 = d; else g_w_deco2 = d; nsub++; i += 7; }
+        else if (f[i] == 0xF3 && f[i + 1] == 0x0F && f[i + 2] == 0x58 && f[i + 3] == 0x80) { g_w_scrolly = d; got |= 1; i += 7; }
+        else if (f[i] == 0xF3 && f[i + 1] == 0x0F && f[i + 2] == 0x11 && f[i + 3] == 0x80) { g_w_target = d; got |= 2; i += 7; }
+        else if (f[i] == 0xF3 && f[i + 1] == 0x0F && f[i + 2] == 0x11 && f[i + 3] == 0x88) { g_w_ratio = d; got |= 4; i += 7; }
+        else if (f[i] == 0xC7 && f[i + 1] == 0x80) { memcpy(&g_w_snap, f + i + 2, 4); got |= 8; i += 9; }
+        else if (f[i] == 0xC3) break;
+    }
+    int hp = 0;
+    for (int i = 0; i < 0x70; i++) {
+        if (h[i] == 0xF3 && h[i + 1] == 0x0F && h[i + 2] == 0x10 && h[i + 3] == 0xA1 && !(hp & 1)) { memcpy(&g_c_spacing, h + i + 4, 4); hp |= 1; }
+        if (h[i] == 0xF3 && h[i + 1] == 0x0F && h[i + 2] == 0x5C && h[i + 3] == 0x60 && !(hp & 2)) { g_w_posy = h[i + 4]; hp |= 2; }
+    }
+    g_scroll_ok = nsub == 2 && got == 15 && hp == 3;
+    log_line("imgui: scroll fields %s (pos.y %x deco %x %x scroll %x target %x ratio %x snap %x spacing %x)",
+             g_scroll_ok ? "found" : "NOT found", g_w_posy, g_w_deco1, g_w_deco2, g_w_scrolly, g_w_target, g_w_ratio, g_w_snap,
+             g_c_spacing);
+}
+
 /* IsItemFocused: mov rax,[rip+G]; mov ecx,[rax+NavId] (8B 88 disp32) */
 static void read_offsets(HMODULE rt) {
     const uint8_t *f = (const uint8_t *)GetProcAddress(rt, "?IsItemFocused@ImGui@@YA_NXZ");
@@ -261,7 +396,11 @@ static void add_text(const void *dl, const char *b, const char *e, const ImVec2 
     memcpy(t->s, pre, np); memcpy(t->s + np, b, n); t->s[np + n] = 0;
     /* the port's "F5 (BACK + LB)", "BACK + left or right": the controller's View button. "Back" reads as holding
      * back, away from the opponent (user, 2026-11-27); the same length, so it is swapped in place */
-    for (char *q = strstr(t->s, "BACK +"); q; q = strstr(q + 4, "BACK +")) memcpy(q, "View", 4);
+    /* also F2 > Controls' "Practice's position reset (BACK)", "press BACK in Practice": every capital BACK word */
+    for (char *q = strstr(t->s, "BACK"); q; q = strstr(q + 4, "BACK"))
+        if ((q == t->s || !isalpha((unsigned char)q[-1])) && !isalpha((unsigned char)q[4])) memcpy(q, "View", 4);
+    /* the keys table's "Back" action and its controller button (plain text cells) */
+    if (!g_cur_item && !strcmp(t->s, "Back")) strcpy(t->s, "View button");
     t->id = g_cur_item; t->x = x; t->y = y; t->col = col; t->dl = dl;
 }
 
@@ -297,13 +436,68 @@ static char __cdecl h_itemadd(const void *bb, uint32_t id, const void *nav_bb, i
         ImItem *it = &g_ibuild[g_nibuild++];
         it->id = id; it->x0 = r4[0]; it->y0 = r4[1]; it->x1 = r4[2]; it->y1 = r4[3];
         it->check = g_cb_state; g_cb_state = 0;
-        it->tab = 0; it->lab[0] = 0; it->dl = NULL;
+        it->sel = g_sel_state; g_sel_state = 0;
+        it->link = g_link_state; g_link_state = 0;
+        it->tab = 0; it->combo = 0; it->lab[0] = 0; it->dl = NULL;
         it->buf = g_tb_buf; it->bufsz = g_tb_size; g_tb_buf = NULL;   /* a text box's first item is the box */
         uint8_t *c = p_ctx ? (uint8_t *)p_ctx() : NULL;
         uint8_t *win = c ? *(uint8_t **)(c + g_off_curwin) : NULL;
         if (win) it->dl = *(void **)(win + g_off_drawlist);
     }
     char r = o_itemadd(bb, id, nav_bb, flags);
+    /* A newly focused item is scrolled to a third of the way down its window. ImGui only scrolls it just into view,
+     * so at the bottom edge the help under it (F2 draws it in grey under each option) stayed out of view and was never
+     * drawn: from "Frames drawn" down the Graphics tab read without help, and a combo half under the edge read as a
+     * bare "text box" (audit 2026-11-30). Tabs stay where they are (the tab row is the top of the content). */
+    if (r && id && g_scroll_ok && !g_in_tab && id != g_scrolled_nav && bb) {
+        uint8_t *c = p_ctx ? (uint8_t *)p_ctx() : NULL;
+        uint8_t *win = c ? *(uint8_t **)(c + g_off_curwin) : NULL;
+        if (win && *(uint32_t *)(c + g_off_nav) == id) {
+            /* ImGui::SetScrollHereY(0.3) for this item's box (SetScrollFromPosY's arithmetic) */
+            const float *r4 = (const float *)bb, ratio = 0.3f;
+            float sp = *(float *)(c + g_c_spacing);
+            float y = r4[1] - sp + (r4[3] - r4[1] + 2 * sp) * ratio - *(float *)(win + g_w_posy);
+            y = y - *(float *)(win + g_w_deco1) - *(float *)(win + g_w_deco2) + *(float *)(win + g_w_scrolly);
+            *(float *)(win + g_w_target) = (float)(int)y;
+            *(float *)(win + g_w_ratio) = ratio;
+            *(float *)(win + g_w_snap) = 0;
+            g_scrolled_nav = id;
+        }
+    }
+    InterlockedDecrement(&g_inflight);
+    return r;
+}
+
+/* ImGui::BeginCombo: its ItemAdd is the combo box; true = its list is open (the list's items follow) */
+static char __cdecl h_combo(const char *label, const char *preview, int flags) {
+    InterlockedIncrement(&g_inflight);
+    int before = g_nibuild;
+    char r = o_combo(label, preview, flags);
+    if (before < g_nibuild) g_ibuild[before].combo = r ? 2 : 1;
+    InterlockedDecrement(&g_inflight);
+    return r;
+}
+
+/* ImGui::InvisibleButton: ImGui 1.92 leaves it out of keyboard and controller navigation unless asked
+ * (ImGuiButtonFlags_EnableNav, 1 << 3), and the port's link buttons (mk9_brand.cpp SocialButton, "##social": F2 >
+ * Support me's Ko-fi, Discord, WhatsApp, Instagram, Kick, YouTube, X; About's networks and Support the project) don't
+ * ask: no keyboard could reach them (audit 2026-11-30). Only those are given navigation. */
+static char __cdecl h_invis(const char *str_id, const ImVec2 *size, int flags) {
+    InterlockedIncrement(&g_inflight);
+    int link = str_id && !strcmp(str_id, "##social");
+    if (link) { flags |= 8; g_link_state = 1; }
+    char r = o_invis(str_id, size, flags);
+    g_link_state = 0;
+    InterlockedDecrement(&g_inflight);
+    return r;
+}
+
+/* ImGui::Selectable(label, selected, ...): a combo list's choices; selected = the value in use */
+static char __cdecl h_selectable(const char *label, char selected, int flags, const ImVec2 *size) {
+    InterlockedIncrement(&g_inflight);
+    g_sel_state = selected ? 2 : 1;
+    char r = o_selectable(label, selected, flags, size);
+    g_sel_state = 0;
     InterlockedDecrement(&g_inflight);
     return r;
 }
@@ -332,7 +526,9 @@ static char __cdecl h_inputtext(const char *label, char *buf, size_t buf_size, i
 static char __cdecl h_tabitem(const char *label, char *p_open, int flags) {
     InterlockedIncrement(&g_inflight);
     int before = g_nibuild;
+    g_in_tab = 1;
     char r = o_tabitem(label, p_open, flags);
+    g_in_tab = 0;
     if (before < g_nibuild) {
         ImItem *it = &g_ibuild[before];
         it->tab = r ? 2 : 1;
@@ -359,6 +555,7 @@ static void __cdecl h_render(void) {
         for (int i = 0; i < g_nibuild; i++)
             log_line("IMI [%08x] %.0f,%.0f - %.0f,%.0f check %d", g_ibuild[i].id, g_ibuild[i].x0, g_ibuild[i].y0, g_ibuild[i].x1,
                      g_ibuild[i].y1, g_ibuild[i].check);
+        { uint8_t *c = p_ctx ? (uint8_t *)p_ctx() : NULL; if (c) log_line("IMNAV %08x", *(uint32_t *)(c + g_off_nav)); }
         g_dump = 0;
     }
     g_nbuild = 0; g_nibuild = 0; g_cur_item = 0;
@@ -390,6 +587,12 @@ void im_init(void) {
     t_tabitem = find_in_exe(rt, "?BeginTabItem@ImGui@@YA_NPEBDPEA_NH@Z");
     if (t_tabitem && !hook(t_tabitem, (void *)h_tabitem, (void **)&o_tabitem)) t_tabitem = NULL;
     if (t_checkbox && !hook(t_checkbox, (void *)h_checkbox, (void **)&o_checkbox)) t_checkbox = NULL;
+    find_combo(&t_combo, &t_selectable);
+    if (t_combo && !hook(t_combo, (void *)h_combo, (void **)&o_combo)) t_combo = NULL;
+    if (t_selectable && !hook(t_selectable, (void *)h_selectable, (void **)&o_selectable)) t_selectable = NULL;
+    read_scroll_offsets(rt);
+    t_invis = call_after_string("##social");
+    if (t_invis && !hook(t_invis, (void *)h_invis, (void **)&o_invis)) t_invis = NULL;
     t_inputtext = find_inputtext(rt);
     if (t_inputtext && !hook(t_inputtext, (void *)h_inputtext, (void **)&o_inputtext)) t_inputtext = NULL;
     t_addtext_rt = (void *)GetProcAddress(rt, "?AddText@ImDrawList@@QEAAXPEAUImFont@@MAEBUImVec2@@IPEBD2MPEBUImVec4@@@Z");
@@ -399,8 +602,8 @@ void im_init(void) {
 }
 
 void im_shutdown(void) {
-    void *ts[] = { t_addtext, t_itemadd, t_render, t_addtext_rt, t_checkbox, t_tabitem, t_inputtext };
-    for (int i = 0; i < 7; i++) if (ts[i]) { MH_DisableHook(ts[i]); MH_RemoveHook(ts[i]); }
+    void *ts[] = { t_addtext, t_itemadd, t_render, t_addtext_rt, t_checkbox, t_tabitem, t_inputtext, t_combo, t_selectable, t_invis };
+    for (int i = 0; i < 10; i++) if (ts[i]) { MH_DisableHook(ts[i]); MH_RemoveHook(ts[i]); }
     g_ready = 0;
 }
 
@@ -569,7 +772,7 @@ static void send_key(WORD vk) {
 static void join_sep(char *out, size_t cap, const ImT *prev, const ImT *next) {
     if (!out[0]) return;
     size_t n = strlen(out);
-    const char *sep = out[n - 1] == ':' ? " " : prev && fabsf(prev->y - next->y) <= 6 ? ", " : ". ";
+    const char *sep = out[n - 1] == ':' ? " " : prev && fabsf(prev->y - next->y) <= 6 ? ", " : strchr(".!?", out[n - 1]) ? " " : ". ";
     strncat(out, sep, cap - n - 1);
 }
 
@@ -639,8 +842,120 @@ static int clipboard_code(char *out, size_t cap) {
 /* The focused item's text. A button in a row of a table (the room list's "Watch" / "Enter") or after a label
  * ("Join with a code:" ... "Join") gets the row's plain text before it, as a sighted player reads the row. */
 /* Returns 0 when the item has no text of its own (a text box). */
+static int g_join_help = 1;             /* join_item adds the item's help (0: a value just changed, said bare) */
+static int g_join_restart;              /* join_item's help says the change waits for the next start */
+
+/* The port's own words for "applies when the game is opened again" (en, es, pt; F2 > help texts) */
+static int says_restart(const char *s) {
+    return strstr(s, "opened again") || strstr(s, "volver a abrir") || strstr(s, "abrir o jogo de novo") ||
+           strstr(s, "PS Vita") || strstr(s, "pr\xc3\xb3xima vez");
+}
+
+/* F2's footer under every tab: the last change's note (green / red) and "Changes apply at once and are saved in
+ * mk9.toml." It was read as the help of each tab's last item. */
+static int footer_line(const ImT *t) {
+    return t->col == 0xff80e673u || t->col == 0xff6673ffu || strstr(t->s, "mk9.toml") != NULL;
+}
+
+/* ". " between two sentences, a space after one that already ends in a full stop */
+static void add_sentence(char *out, size_t cap, const char *s) {
+    size_t n = strlen(out);
+    if (n) strncat(out, strchr(".!?:", out[n - 1]) ? " " : ". ", cap - n - 1);
+    strncat(out, s, cap - strlen(out) - 1);
+}
+
+/* A table's heading row (F2 > Controls: the keys table, the online buttons table): its cells are focusable */
+static int table_heading(const char *s) {
+    static const char *const h[] = { "Action", "Acci\xc3\xb3n", "A\xc3\xa7\xc3\xa3o", "Move", "Golpe" };
+    for (size_t i = 0; i < sizeof h / sizeof h[0]; i++) if (!strcmp(s, h[i])) return 1;
+    return 0;
+}
+
+/* The plain lines right above a table's heading row, up to and with the first white one (F2 > Controls: "Online
+ * buttons. In online fights the game always uses the default buttons..."): read with the heading row. Returns the
+ * y where they start (the heading row's own y when there are none). */
+static float table_intro_lines(const ImItem *box, ImT *got, int *n, int max) {
+    float top = box->y0, prev_item = -1e9f;
+    for (int i = 0; i < g_niview; i++) {
+        const ImItem *it = &g_iview[i];
+        if (it->dl == box->dl && it->y1 <= box->y0 + 1 && it->y1 > prev_item) prev_item = it->y1;
+    }
+    static ImT up[24];
+    int k = 0;
+    for (int i = 0; i < g_nview && k < 24; i++) {
+        const ImT *t = &g_view[i];
+        if (t->id || t->dl != box->dl || t->y >= box->y0 - 2 || t->y <= prev_item || footer_line(t)) continue;
+        up[k++] = *t;
+    }
+    qsort(up, k, sizeof(ImT), by_pos);
+    *n = 0;
+    for (int i = k - 1; i >= 0 && *n < max; i--) {           /* from the bottom up, to the first white line */
+        got[(*n)++] = up[i];
+        top = up[i].y;
+        if (up[i].col == 0xffffffffu) break;
+        if (*n == max) { top = box->y0; *n = 0; break; }       /* no heading close above: nothing claimed */
+    }
+    for (int a = 0, b = *n - 1; a < b; a++, b--) { ImT t = got[a]; got[a] = got[b]; got[b] = t; }
+    return top;
+}
+static void table_intro(const ImItem *box, char *out, size_t cap) {
+    ImT got[4]; int n;
+    table_intro_lines(box, got, &n, 4);
+    out[0] = 0;
+    for (int i = 0; i < n; i++) add_sentence(out, cap, got[i].s);
+}
+/* Where the help of an item above a table's heading row must stop (its heading's paragraph is the table's) */
+static float table_claim_top(float row_y, const void *dl) {
+    for (int i = 0; i < g_niview; i++) {
+        const ImItem *it = &g_iview[i];
+        if (fabsf(it->y0 - row_y) > 1 || (dl && it->dl != dl)) continue;
+        for (int j = 0; j < g_nview; j++)
+            if (g_view[j].id == it->id && table_heading(g_view[j].s)) {
+                ImT got[4]; int n;
+                return table_intro_lines(it, got, &n, 4) - 2;
+            }
+    }
+    return 1e9f;
+}
+
+/* The items on the focused item's row (same window, centres on one line, tabs left out), and its place among them */
+static int row_place(const ImItem *box, int *k) {
+    float cy = (box->y0 + box->y1) * 0.5f, h = (box->y1 - box->y0) * 0.5f;
+    int n = 0; *k = 0;
+    for (int i = 0; i < g_niview; i++) {
+        const ImItem *it = &g_iview[i];
+        if (it->tab || it->dl != box->dl || fabsf((it->y0 + it->y1) * 0.5f - cy) > h || it->y1 - it->y0 > 3 * (box->y1 - box->y0))
+            continue;
+        int dup = 0;                             /* an item added twice in a frame */
+        for (int j = 0; j < i && !dup; j++) dup = g_iview[j].id == it->id;
+        if (dup) continue;
+        n++;
+        if (it->x0 < box->x0 - 1) (*k)++;
+    }
+    (*k)++;
+    return n;
+}
+
+/* Words the port's screen does not say: what a setting does to this mod's player */
+static void item_note(const char *text, const ImItem *box, char *out, size_t cap) {
+    static const char *const kb[] = { "Play with the keyboard", "Jugar con el teclado", "Jogar com o teclado" };
+    static const char *const upd[] = { "Look for a new version at startup", "Buscar una versi\xc3\xb3n nueva al iniciar",
+                                       "Procurar uma vers\xc3\xa3o nova ao iniciar", "Check now", "Buscar ahora",
+                                       "Procurar agora", "Update now", "Actualizar ahora", "Atualizar agora" };
+    for (int i = 0; i < 3; i++)
+        if (!strncmp(text, kb[i], strlen(kb[i])) && box->check == 1)
+            strncat(out, ". The keyboard does not control the game now: tick this again to play with it", cap - strlen(out) - 1);
+    for (int i = 0; i < 9; i++)
+        if (!strncmp(text, upd[i], strlen(upd[i]))) {
+            strncat(out, ". MK9 Access already updates the game: it downloads while you play and installs when you close the game",
+                    cap - strlen(out) - 1);
+            break;
+        }
+}
+
 static int join_item(uint32_t id, char *out, size_t cap) {
     out[0] = 0;
+    g_join_restart = 0;
     const ImItem *box = NULL;
     for (int i = 0; i < g_niview; i++) if (g_iview[i].id == id) { box = &g_iview[i]; break; }
     const void *own_dl = NULL;
@@ -681,10 +996,74 @@ static int join_item(uint32_t id, char *out, size_t cap) {
         if (out[0]) strncat(out, out[strlen(out) - 1] == ':' ? " " : ", ", cap - strlen(out) - 1);
         strncat(out, g_view[i].s, cap - strlen(out) - 1);
     }
+    /* a link button draws its words itself (mk9_brand.cpp SocialButton); while it has the focus they arrive with no
+     * item (id 0): the plain text inside its box is its name */
+    if (own0 < 0 && box && box->link)
+        for (int i = 0; i < g_nview; i++) {
+            const ImT *t = &g_view[i];
+            if (t->id || t->x < box->x0 || t->x >= box->x1 || t->y < box->y0 - 2 || t->y >= box->y1) continue;
+            if (out[0]) strncat(out, ", ", cap - strlen(out) - 1);
+            strncat(out, t->s, cap - strlen(out) - 1);
+            if (own0 < 0) own0 = i;
+        }
     if (own0 >= 0 && box && box->check)
         strncat(out, box->check == 2 ? ", checkbox, checked" : ", checkbox, not checked", cap - strlen(out) - 1);
+    if (own0 >= 0 && box && box->combo == 1) strncat(out, ", combo box", cap - strlen(out) - 1);
+    if (own0 >= 0 && box && box->link) {
+        static const char *const sup[] = { "Support the project", "Apoyar el proyecto", "Apoiar o projeto" };
+        int tab = 0;
+        for (int k = 0; k < 3; k++) tab |= strstr(out, sup[k]) != NULL;
+        strncat(out, tab ? ", button: Enter opens the Support me tab" : ", link: Enter opens it in your web browser", cap - strlen(out) - 1);
+    }
+    /* a combo's list: "1080p, 3 of 5", the value in use marked (a list holds nothing but its choices) */
+    if (own0 >= 0 && box && box->sel) {
+        int n = 0, k = 0, other = 0;
+        for (int i = 0; i < g_niview; i++) {
+            const ImItem *it = &g_iview[i];
+            if (it->dl != box->dl) continue;
+            if (!it->sel) { other = 1; continue; }
+            n++;
+            if (it->y0 < box->y0 - 1) k++;
+        }
+        if (!other && n >= 2) {
+            char pl[48];
+            snprintf(pl, sizeof pl, "%s, %d of %d", box->sel == 2 ? ", in use" : "", k + 1, n);
+            strncat(out, pl, cap - strlen(out) - 1);
+        }
+    }
+    /* the keys table's heading row: "Table columns: Action, Controller, Keys" instead of a bare "Action" (also its
+     * empty last cell, over the Change buttons, which read as a "text box") */
+    int heading_row = own0 >= 0 && box && table_heading(g_view[own0].s);
+    if (own0 < 0 && box)
+        for (int i = 0; i < g_nview && !heading_row; i++) {
+            const ImItem *it = g_view[i].id ? view_item(g_view[i].id) : NULL;
+            heading_row = it && it->dl == box->dl && fabsf((it->y0 + it->y1) - (box->y0 + box->y1)) < 8 && table_heading(g_view[i].s);
+        }
+    if (heading_row) {
+        char cols[300] = "";
+        float cy = (box->y0 + box->y1) * 0.5f;
+        for (int i = 0; i < g_nview; i++) {
+            const ImT *t = &g_view[i];
+            const ImItem *it = t->id ? view_item(t->id) : NULL;
+            if (!it || it->dl != box->dl || fabsf((it->y0 + it->y1) * 0.5f - cy) > 4) continue;
+            if (cols[0]) strncat(cols, ", ", sizeof cols - strlen(cols) - 1);
+            strncat(cols, t->s, sizeof cols - strlen(cols) - 1);
+        }
+        char intro[900] = "";
+        table_intro(box, intro, sizeof intro);
+        snprintf(out, cap, "%s%sTable columns: %s", intro, intro[0] ? (strchr(".!?", intro[strlen(intro) - 1]) ? " " : ". ") : "", cols);
+        return 1;
+    }
+    /* more items on its row (Play with the keyboard / The keyboard controls; the Quality buttons; About's three
+     * buttons): "1 of 2 on this row", so Left and Right are known to lead somewhere */
+    if (own0 >= 0 && box && !box->sel && tab_index(id) < 0) {
+        int k, n = row_place(box, &k);
+        if (n >= 2) { char pl[48]; snprintf(pl, sizeof pl, ", %d of %d on this row", k, n); strncat(out, pl, cap - strlen(out) - 1); }
+    }
+    if (own0 >= 0 && box) item_note(out, box, out, cap);
     /* its help: the plain lines right under it, before the next row of items (F2 draws each option's help there) */
     if (own0 >= 0 && box && tab_index(id) < 0) {
+        char help[1200] = "";
         float next = 1e9f, left = box->x0;
         for (int i = 0; i < g_niview; i++) {
             const ImItem *it = &g_iview[i];
@@ -693,17 +1072,34 @@ static int join_item(uint32_t id, char *out, size_t cap) {
         }
         for (int i = 0; i < g_nview; i++)        /* the row's label starts the column */
             if (!g_view[i].id && g_view[i].y >= box->y0 - 6 && g_view[i].y <= box->y1 && g_view[i].x < left) left = g_view[i].x;
+        /* the next row a table's heading row: its heading and paragraph above it are read with it */
+        float claim = table_claim_top(next, own_dl);
+        if (claim < next) next = claim;
         int lines = 0;
         uint32_t own_col = g_view[own0].col;
-        for (int i = 0; i < g_nview && lines < 4; i++) {
+        static ImT hl[24];
+        int nh = 0;
+        /* F2 > Controls' "Online buttons" heading starts the online buttons table's own text (read with its heading
+         * row, which may be out of view when the item above is focused) */
+        static const char *const sections[] = { "Online buttons", "Botones en el online", "Bot\xc3\xb5" "es no online" };
+        for (int i = 0; i < g_nview; i++)
+            for (int k = 0; k < 3; k++)
+                if (!g_view[i].id && g_view[i].y > box->y1 - 2 && g_view[i].y < next && !strcmp(g_view[i].s, sections[k])) next = g_view[i].y;
+        for (int i = 0; i < g_nview && nh < 24; i++) {
             const ImT *t = &g_view[i];
-            if (t->id || t->y < box->y1 - 2 || t->y >= next - 2 || t->x < left - 4 || t->x > box->x1) continue;
-            if (t->col == own_col || (own_dl && t->dl != own_dl)) continue;   /* a heading of what follows, another window */
+            if (t->id || t->y < box->y1 - 2 || t->y >= next - 2 || t->x < left - 4 || t->x > box->x1 || footer_line(t)) continue;
+            if (own_dl && t->dl != own_dl) continue;   /* another window */
             if (strstr(out, t->s)) continue;
-            strncat(out, ". ", cap - strlen(out) - 1);
-            strncat(out, t->s, cap - strlen(out) - 1);
-            lines++;
+            hl[nh++] = *t;
         }
+        qsort(hl, nh, sizeof(ImT), by_pos);
+        /* a white line right before the next row is that row's heading, not this item's help ("Connected
+         * controllers:" and the pads under it are kept: white lines in the middle are part of the text) */
+        while (nh && hl[nh - 1].col == own_col) nh--;
+        for (int i = 0; i < nh && lines < 6; i++, lines++) add_sentence(help, sizeof help, hl[i].s);
+        if (help[0]) { memmove(help + 2, help, strlen(help) + 1); help[0] = '.'; help[1] = ' '; }
+        g_join_restart = says_restart(help) || says_restart(out);
+        if (g_join_help) strncat(out, help, cap - strlen(out) - 1);
     }
     if (own0 < 0 && box) {
         /* unlabelled: a scrolling list or chat (a child window: text inside its box; Enter goes in), a text box
@@ -1113,10 +1509,30 @@ static const char *const k_preset_names[3][5] = {
     { "Very low", "Low", "Console", "High", "Ultra" },
     { "Muy baja", "Baja", "Consola", "Alta", "Ultra" },
     { "Muito baixa", "Baixa", "Console", "Alta", "Ultra" } };
+/* each preset's description: the port shows it only as a mouse tooltip (options_ui.cpp DrawPresets) */
+static const char *const k_preset_help[3][5] = {
+    { "For netbooks and PCs with old integrated graphics or 4 GB of RAM: 480p, everything as on the console and, if the PC "
+      "cannot reach 60, one of every two frames is drawn (the game keeps its speed).",
+      "For PCs with a weak graphics card: 480p, shadows and effects as on the console.",
+      "As on the Xbox 360: 720p.", "1080p, sharp shadows, filtered textures.",
+      "1440p and everything at its best: for strong graphics cards." },
+    { "Para netbooks y PCs con gr\xc3\xa1" "ficos integrados viejos o 4 GB de RAM: 480p, todo como en la consola y, si la PC no "
+      "llega a 60, se dibuja uno de cada dos cuadros (el juego sigue a su velocidad).",
+      "Para PCs con poca placa de video: 480p, sombras y efectos como en la consola.",
+      "Como en la Xbox 360: 720p.", "1080p, sombras n\xc3\xadtidas, texturas filtradas.",
+      "1440p y todo al m\xc3\xa1ximo: para placas de video potentes." },
+    { "Para netbooks e PCs com gr\xc3\xa1" "ficos integrados antigos ou 4 GB de RAM: 480p, tudo como no console e, se o PC n\xc3\xa3o "
+      "chegar a 60, se desenha um a cada dois quadros (o jogo segue na sua velocidade).",
+      "Para PCs com placa de v\xc3\xad" "deo fraca: 480p, sombras e efeitos como no console.",
+      "Como no Xbox 360: 720p.", "1080p, sombras n\xc3\xadtidas, texturas filtradas.",
+      "1440p e tudo no m\xc3\xa1ximo: para placas de v\xc3\xad" "deo potentes." } };
 static int g_toml_saves;                  /* mk9.toml rewritten (the port saves it at every F2 choice, also the same preset) */
-static int preset_in_use(void) {
+static int g_saves_said;                  /* g_toml_saves when an item was last said */
+static int g_back_from_list;              /* the focus came back to a combo from its list: said as a value change */
+static DWORD g_act_t;                     /* Enter or Space last down in a port window */
+static int preset_in_use_f(int force) {
     static FILETIME seen; static int cached = -1; static DWORD checked;
-    if (checked && GetTickCount() - checked < 200) return cached;
+    if (!force && checked && GetTickCount() - checked < 200) return cached;
     checked = GetTickCount() | 1;
     wchar_t path[MAX_PATH]; swprintf(path, MAX_PATH, L"%lsmk9.toml", g_game_dir);
     WIN32_FILE_ATTRIBUTE_DATA fa;
@@ -1148,6 +1564,7 @@ static int preset_in_use(void) {
     }
     return cached;
 }
+static int preset_in_use(void) { return preset_in_use_f(0); }
 /* "Quality: Console" -> "Quality: Console, in use" or "Quality: Low. Enter switches to it" */
 static int preset_mark(char *item, size_t cap) {
     static const char *const labels[] = { "Quality: ", "Calidad: ", "Qualidade: " };
@@ -1165,6 +1582,10 @@ static int preset_mark(char *item, size_t cap) {
             char rest[1024];
             snprintf(rest, sizeof rest, "%s", b + nl);
             snprintf(item + ll + nl, cap - ll - nl, "%s%s", m, rest);
+            if (g_join_help && !strstr(item, k_preset_help[l][p])) {
+                strncat(item, ". ", cap - strlen(item) - 1);
+                strncat(item, k_preset_help[l][p], cap - strlen(item) - 1);
+            }
             return 1;
         }
     }
@@ -1367,12 +1788,14 @@ void im_poll(void) {
         /* gone for a moment (the corners and the Practice panels may still be drawn) */
         if (GetTickCount() - window_t > 300 && (g_screen_sig[0] || g_nprev)) {
             if (g_loaded_said && im_name_prompt_open()) speak(L"Online window hidden. F1 shows it again.", 1);
+            else menu_port_closed();             /* the game's menu line kept quiet while the window was up */
             g_said_nav = 0; g_said_item[0] = 0; g_screen_sig[0] = 0; g_nprev = 0; g_pend_on = 0;
             g_said_tab = -1; g_said_title[0] = 0;   /* the tabs stay known: the same window reopens tabbed */
         }
         return;
     }
     tabs_scan();
+    preset_in_use();                     /* keeps mk9.toml's save count current (a change is said with "Saved") */
     pending_flush();
     /* Ctrl+Tab: the next tab is focused and chosen (Enter), as a mouse click on it would */
     LONG req = InterlockedExchange(&g_tab_req, 0);
@@ -1380,6 +1803,11 @@ void im_poll(void) {
         int cur = g_tab_sel >= 0 ? g_tab_sel : 0, t = (cur + (int)req + g_ntab) % g_ntab;
         uint8_t *c = p_ctx ? (uint8_t *)p_ctx() : NULL;
         if (c) {
+            /* the first F2 opening of a game run, before any arrow press, took no Enter on the tab (audit
+             * 2026-11-30: Ctrl+Tab named Controls and stayed on Graphics): an Up arrow first wakes ImGui's keyboard
+             * navigation; the focus it moves is replaced right after */
+            send_key(VK_UP);
+            Sleep(40);
             *(volatile uint32_t *)(c + g_off_nav) = g_tab[t].id;
             Sleep(20);
             send_key(VK_RETURN);
@@ -1450,9 +1878,39 @@ void im_poll(void) {
             if (c && best && *(volatile uint32_t *)(c + g_off_nav) == nav) {
                 *(volatile uint32_t *)(c + g_off_nav) = best->id;
                 log_line("imgui: focused item %08x gone, focus to %08x", nav, best->id);
+                if (same) g_back_from_list = 1;   /* the same place, renamed (Change -> Cancel): said as a change */
                 nav = best->id;
             }
             lost_t = 0;
+        }
+    }
+    /* A combo's list opened (Enter on it): ImGui focuses its first choice; the port does not mark the value in use as
+     * the default, so the focus moves there ("480p, in use, 1 of 5"), as Windows' own lists open */
+    {
+        static uint32_t prev_nav;
+        static const void *prev_dl;
+        static int prev_combo;
+        const ImItem *ni = nav ? view_item(nav) : NULL;
+        if (ni && ni->sel && prev_combo && ni->dl != prev_dl) {
+            const ImItem *use = NULL;
+            int other = 0;
+            for (int i = 0; i < g_niview; i++) {
+                if (g_iview[i].dl != ni->dl) continue;
+                if (!g_iview[i].sel) other = 1;
+                else if (g_iview[i].sel == 2) use = &g_iview[i];
+            }
+            uint8_t *c = p_ctx ? (uint8_t *)p_ctx() : NULL;
+            if (!other && use && use->id != nav && c && *(volatile uint32_t *)(c + g_off_nav) == nav) {
+                *(volatile uint32_t *)(c + g_off_nav) = use->id;
+                log_line("imgui: combo list opened, focus to the value in use %08x", use->id);
+                nav = use->id; ni = use;
+            }
+        }
+        /* (the frame a list opens or closes has no focused item: the item before it is kept) */
+        static int prev_list;
+        if (nav && nav != prev_nav) {
+            if (prev_list && ni && !ni->sel) g_back_from_list = 1;   /* a list closed: its combo has the new value */
+            prev_nav = nav; prev_dl = ni ? ni->dl : NULL; prev_combo = ni && ni->combo; prev_list = ni && ni->sel;
         }
     }
     char item[1024] = "";
@@ -1524,16 +1982,80 @@ void im_poll(void) {
     if (!moved && strcmp(fitem, g_said_item) && GetTickCount() - enter_t < 700 && strstr(fitem, "text box") &&
         strstr(g_said_item, "text box")) strcpy(g_said_item, fitem);
     if (head[0]) speak_utf8(head, 1);                  /* another tab opened (by Enter on it, or the controller's LB/RB) */
-    if (moved || chosen || strcmp(fitem, g_said_item)) {
-        if (item[0] && !skip_item) { item_with_box(nav, item, say_item, sizeof say_item, 1); speak_utf8(say_item, !head[0]); }
+    /* Said once it holds for two frames: the frame a combo's list closes still shows the old value (the port sets the
+     * new one while drawing the list), and a key capture or a ticked box redraws its row once in between. Before
+     * this the old value was said and the new one never (audit 2026-11-30: "The keyboard controls, Player 1" after
+     * choosing Player 2). */
+    if ((GetAsyncKeyState(VK_SPACE) & 0x8000) || (GetAsyncKeyState(VK_RETURN) & 0x8000)) g_act_t = GetTickCount();
+    static uint32_t stab_nav;
+    static char stab_item[1024];
+    static int chosen_wait;
+    /* a focused item that is gone (a key's Change button becomes Cancel, a new id) is not said until the focus moves
+     * to what replaced it (below, after 300 ms) */
+    int stable = nav == stab_nav && !strcmp(fitem, stab_item) && (!nav || view_item(nav));
+    stab_nav = nav; strcpy(stab_item, fitem);
+    if (chosen) chosen_wait = 1;
+    int changed_here = 0;
+    if ((moved || chosen_wait || strcmp(fitem, g_said_item)) && stable) {
+        if (item[0] && !skip_item) {
+            if ((!moved || g_back_from_list) && !chosen_wait && nav && ti < 0) {
+                /* the same item, a new value (a combo choice, a box ticked, a key taken): the value without the help
+                 * again, and what the port shows only at the bottom of the window (not drawn while out of view) */
+                preset_in_use_f(1);
+                int saved = g_toml_saves != g_saves_said;
+                g_saves_said = g_toml_saves;
+                char bare[1024];
+                g_join_help = 0; join_item(nav, bare, sizeof bare);
+                preset_mark(bare, sizeof bare);
+                g_join_help = 1;
+                item_with_box(nav, bare, say_item, sizeof say_item, 1);
+                if (saved) strncat(say_item, g_join_restart ? ". Saved. It applies when you start the game again." : ". Saved.",
+                                   sizeof say_item - strlen(say_item) - 1);
+                speak_utf8(say_item, !head[0]);
+                changed_here = 1;
+            } else if (chosen_wait) {
+                /* a quality preset chosen: the button with "in use", and saved */
+                char bare[1024];
+                g_join_help = 0; join_item(nav, bare, sizeof bare); preset_mark(bare, sizeof bare); g_join_help = 1;
+                snprintf(say_item, sizeof say_item, "%s. Saved.", bare);
+                speak_utf8(say_item, !head[0]);
+                preset_in_use_f(1);
+                g_saves_said = g_toml_saves;
+            } else {
+                item_with_box(nav, item, say_item, sizeof say_item, 1);
+                speak_utf8(say_item, !head[0]);
+                preset_in_use_f(1);
+                g_saves_said = g_toml_saves;          /* "Saved" means saved since the last item said */
+            }
+        }
         g_said_nav = nav; strcpy(g_said_item, fitem);
+        chosen_wait = 0; g_back_from_list = 0;
+    } else if (stable && nav && ti < 0 && !moved && GetTickCount() - g_act_t < 1500) {
+        /* a button that saves without changing its own words (Back to the default keys, Back to the default
+         * buttons): the port's "saved" line is at the bottom of the window, not drawn while out of view */
+        preset_in_use_f(1);
+        if (g_toml_saves != g_saves_said) {
+            char bare[1024];
+            g_join_help = 0; join_item(nav, bare, sizeof bare); g_join_help = 1;
+            snprintf(say_item, sizeof say_item, "%s. Saved.", bare);
+            speak_utf8(say_item, 1);
+            g_saves_said = g_toml_saves;
+            changed_here = 1;
+        }
     }
     /* lines that appear as the focus moves are the window scrolling to it, not news; a tooltip (drawn after
      * every item, in its own window) still is */
     const void *nav_dl = NULL;
     for (int i = 0; i < g_nview && !nav_dl; i++) if (nav && g_view[i].id == nav) nav_dl = g_view[i].dl;
     #define OVERLAY(t) (nav_dl && (t)->dl != nav_dl)
-    if (fresh) {
+    /* what a press just did to the rest of the window (ticking Two players on the same keyboard adds a second keys
+     * table, unticking moves every row): not news, the item's new value says it */
+    int just_pressed = GetTickCount() - g_act_t < 600;
+    /* the window scrolls to a newly focused item over a few frames: lines coming into view then are not news */
+    static DWORD move_t;
+    if (moved) move_t = GetTickCount();
+    int scrolling = GetTickCount() - move_t < 500;
+    if (fresh && !changed_here && stable && !just_pressed) {
         /* the same screen with new lines (a chat message, someone entering the room, a room in the list, a status
          * line, the focused button's tooltip): only those, each with the rest of its row ("Room of X, X, about
          * 191 ms, waiting", not a bare "waiting"), after whatever is being said */
@@ -1549,7 +2071,7 @@ void im_poll(void) {
                 strncat(add, cur[i].s, sizeof add - strlen(add) - 1);
                 continue;
             }
-            if (moved) { done[i] = 1; continue; }
+            if (moved || scrolling) { done[i] = 1; continue; }
             const ImT *prev = NULL;
             for (int j = 0; j < n; j++) {
                 if (fabsf(cur[j].y - cur[i].y) > 6 || cur[j].dl != cur[i].dl) continue;

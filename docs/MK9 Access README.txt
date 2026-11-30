@@ -435,10 +435,17 @@ does too). In it, and in the options window (F2):
   Escape           come back out of a list or a text box
   F5               read the whole tab
 When the window opens you hear its name and the open tab, for example
-"Options. Graphics tab, 1 of 6", then the item in focus. Each setting is read
-with its value and the help text written under it, and checkboxes say
-checked or not checked. A dropdown (a setting with a value) opens with Enter
-or Space; the arrows pick a value and Enter keeps it.
+"Options. Graphics tab, 1 of 6", then the item in focus. In F2 the Up and Down
+arrows go through the settings one by one. Each setting is read with its value
+and the help text written under it, and checkboxes say checked or not
+checked. A setting with a list of values says "combo box": Enter or Space opens
+its list on the value in use ("480p, in use, 1 of 5"), the arrows pick
+another, Enter keeps it and Escape leaves it as it was. After a change you hear
+the new value and "Saved"; settings the game reads only when it starts add "It
+applies when you start the game again". When a row holds more than one item
+you hear where you are on it ("1 of 2 on this row"): Left and Right reach the
+others. The Support me and About tabs' buttons (Ko-fi, Discord, the networks)
+say "link": Enter opens the page in your web browser.
 On a text box (your username, a room code, a chat line): reached with Tab,
 you are already typing in it ("text box, typing"): type and press Enter.
 Reached with the arrows, press Enter first, type, and press Enter again. A box

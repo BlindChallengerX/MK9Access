@@ -536,7 +536,7 @@ void fight_poll(void) {
             char nm[48]; fighter_name(sd ? 1 - ms : ms, nm, sizeof nm);
             log_line("fight: tag, %s now %s", sd ? "opponent" : "me", nm);
             s_hp[sd] = -1; s_dealt_ok[sd] = 0; s_cb[1 - sd].n = 0;
-            speakf(0, "%s tags in", nm);
+            if (s_fight_speech && !im_menu_on()) speakf(0, "%s tags in", nm);   /* not over F2 or the attract demo */
         }
         s_obj[sd] = now_obj[sd];
     }
