@@ -1294,3 +1294,20 @@ its social links bar there (ImGui buttons, never focusable), so every main menu 
 im_window_focused(): the ImGui focused item (NavId) was drawn in the last 300 ms. The muted line is said when that focus
 ends (also on the main menu, where the bar keeps ImGui text on screen). Fresh-start bot check: main menu read, F1
 open/close, nothing muted. Found while starting the wall sounds work.
+
+## Wall sounds (2026-11-30, user: "add wall sounds like in the TBlaze MKX mod", "toggleable as well"; released in 1.0.26)
+TBlaze's MKX Access design and sound: wall_loop.wav (his, MIT; data/sounds + licenses/TBlaze-MKX-Access-MIT.txt), a steady
+hum from the wall's side while either fighter is within 15 % of the stage length of a wall, level 0.12 -> 1 at the wall,
+one hum for both fighters (the nearer decides), off at a KO, in the pause menu, port windows and the F4 menu.
+- Walls: static fight line at 0x833863F8 (left wall x, y, z) and 0x83386404 (right wall), as MKX's FGConstrain; 600 camera
+  separation at 0x833863E0, length at 0x83386414. Found by pushing the Practice dummy into the right wall (it stopped at
+  x 1300.0) and scanning for -1300/+1300 pairs (only this block and its 0x93... mirror). Per arena: Challenge Tower stage
+  +-1300, The Courtyard (Night) +-1475. A fighter walking alone stops 600 from the opponent (camera), not at a wall.
+  Fighter place = A_X - left x (the line runs along x; A_Z is height).
+- audio.c loop_set(id, gain, pan): one looping sfx sample with ~30 ms level / pan glides (restarts from 0 after silence).
+- Setting wall_sounds=0..4 (settings.txt, default 2; gains 0.25/0.35/0.5/0.7), Alt+Shift+F8 cycles, F4 menu item "Wall
+  sounds" (3rd) with a 1 s preview from the right. At the wall at level 2 the mix measured -27 dBFS RMS on that side
+  (clicks alone -45 RMS / -21 peak at full screen apart; the distance hum peaks about -21).
+- Verified by bot in Practice on both arenas: both corners (View + Left / Right resets), hum on near 373 from the wall,
+  off mid-stage, silent while paused and back on resume, key and menu toggles. Not heard by the user.
+- Test gotcha: the F4 menu opens on its last item; the bot turned X-ray sounds off once (put back).

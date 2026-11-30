@@ -13,6 +13,9 @@ MK9 by Lauta (a fan PC port of the Xbox 360 game, by Lauta / machinebreak).
   drops below half and a quarter of their health.
 - Attack height sounds: a short wooden knock tells you how high each attack
   was when it lands or is blocked: high, mid, low or overhead.
+- Wall sounds: a steady hum from a wall's side while either fighter is near
+  it, louder the closer they get, loudest in the corner (Alt+Shift+F8 sets
+  its volume or turns it off).
 - Every fatality is named and described, yours and the ones done to you.
 - Story Mode's cutscenes are described: a narrator speaks in the pauses
   between the characters' lines. Skipping a cutscene stops her. Alt+F12
@@ -164,6 +167,7 @@ Mod keys:
   Ctrl+Shift+F8  speech during fights on or off (off at first)
   Alt+F8      attack height sounds volume, 4 steps, then off
   Ctrl+Alt+F8 hear the attack height sounds, each one named
+  Alt+Shift+F8  wall sounds volume, 4 steps, then off
               These settings are kept for the next start, and all of them are
               also in the settings menu (F4).
   F10         Practice: the last attack's frame data
@@ -196,7 +200,7 @@ Port keys:
 
 
 The settings menu (F4, or on a controller hold the View button and press A) has every
-setting of the mod in one list: distance cue and its volume, health tones,
+setting of the mod in one list: distance cue and its volume, wall sounds, health tones,
 attack height sounds, combo readout, speech during fights, descriptions and
 their voice volume, frame data in Practice, keyboard layout, game language and
 the overall volume of the mod's sounds. Up and Down choose, Left and Right
@@ -236,6 +240,15 @@ speak as usual, and so do the mod keys you press
 yourself (F6 for health, F8 and the others). Challenge Tower objectives and
 the move a challenge asks for are still read, as are fatality names.
 Ctrl+Shift+F8 turns speech during fights back on.
+
+Wall sounds: while you or the opponent is near a wall, a steady hum plays
+from that wall's side. It starts quietly when a fighter is about a seventh of
+the stage from the wall and grows louder as they get closer; in the corner it
+is at its loudest. When both fighters are near walls, the nearer one is heard.
+It stops while the game is paused, in the port's windows and when a round is
+won. Every arena has its own walls, and the hum follows them. Alt+Shift+F8 (or
+the settings menu) sets its volume in 4 steps, then turns it off. The sound
+and the idea come from TBlaze's MKX Access.
 
 Health tones: two falling notes, in the middle, when you drop below half and
 below a quarter of your health. Two rising notes, from the opponent's side,
@@ -530,5 +543,6 @@ MK9 Access by BlindChallengerX.
 MK9 by Lauta: https://github.com/machinebreak/mk9-lauta (GPL).
 Speech: Prism (MPL 2.0). Hooks: MinHook (BSD 2-Clause).
 Krypt footsteps: Kenney (CC0).
+Wall sound: TBlaze, from MKX Access (https://github.com/ItsTBlaze/MKX-accessibility, MIT).
 Fatality and Story Mode descriptions voiced with Kokoro.
 The licenses are in the licenses folder.

@@ -80,6 +80,12 @@ static int s_xray_snd = 1;
 static int s_fdesc = 1;
 static int s_xr_ready[2] = { -1, -1 };     /* by side: 0 me, 1 the opponent; -1 not known yet (no sound) */
 static int s_hvol = 2;                  /* attack height sounds: 0 off, 1-4 */
+/* Wall sounds (user request 2026-11-30, "like in TBlaze's MKX mod", switchable): TBlaze's own wall_loop.wav (MKX
+ * Access, MIT), a steady hum from the wall's side while a fighter is near a wall, louder the closer, loudest in the
+ * corner; one hum for both fighters, the one nearer a wall decides. 0 off, 1-4 its volume. */
+static int s_wall = 2;
+static const float k_wgain[5] = { 0, 0.25f, 0.35f, 0.5f, 0.7f };
+static int s_wall_snd = -2;             /* sfx id of wall_loop.wav, -2 not loaded yet, -1 missing */
 static const float k_hgain[5] = { 0, 0.5f, 0.71f, 1.0f, 1.41f };
 static const float k_vol[4] = { 0.5f, 0.71f, 1.0f, 1.41f };    /* about -6, -3, 0, +3 dB */
 /* Descriptions (story movies, fatalities): the recorded voice, the screen reader, or off (Alt+F12), and the
@@ -102,8 +108,8 @@ static void settings_save(void) {
     static const char *desc[DESC_N] = { "voice", "screen_reader", "off" };
     fprintf(f, "distance_cue=%s\ndistance_volume=%d\nhealth_tones=%d\nfight_speech=%d\nheight_sounds=%d\n"
             "descriptions=%s\ndescription_volume=%d\ncombo_readout=%d\nvolume=%d\nframe_data_auto=%d\nxray_sounds=%d\n"
-            "fighter_descriptions=%d\n", cue[s_cue], s_vol + 1, s_hp_tones, s_fight_speech, s_hvol, desc[s_desc], s_dvol,
-            s_combo, s_master, im_fd_auto(), s_xray_snd, s_fdesc);
+            "fighter_descriptions=%d\nwall_sounds=%d\n", cue[s_cue], s_vol + 1, s_hp_tones, s_fight_speech, s_hvol, desc[s_desc],
+            s_dvol, s_combo, s_master, im_fd_auto(), s_xray_snd, s_fdesc, s_wall);
     fclose(f);
 }
 static void master_apply(void) { g_master = 1.2f * (float)s_master / 100.0f; }
@@ -127,6 +133,7 @@ static void settings_load(void) {
         else if (sscanf(line, "fighter_descriptions=%d", &n) == 1) s_fdesc = n != 0;
         else if (sscanf(line, "fight_speech=%d", &n) == 1) s_fight_speech = n != 0;
         else if (sscanf(line, "height_sounds=%d", &n) == 1 && n >= 0 && n <= 4) s_hvol = n;
+        else if (sscanf(line, "wall_sounds=%d", &n) == 1 && n >= 0 && n <= 4) s_wall = n;
         else if (sscanf(line, "descriptions=%63s", v) == 1)
             s_desc = !strcmp(v, "off") ? DESC_OFF : !strcmp(v, "screen_reader") ? DESC_READER : DESC_VOICE;
         else if (sscanf(line, "description_volume=%d", &n) == 1 && n >= 1 && n <= 5) s_dvol = n;
@@ -163,7 +170,8 @@ static volatile DWORD s_preview_until;  /* the accessibility menu is playing a c
 int fight_live(void) { return s_live && !s_hold && !s_over && !s_end && !g32(PAUSED) && !im_menu_on() && !a11y_menu_open(); }
 int fight_quiet(void) { return !s_fight_speech && fight_live(); }
 
-static void cues_off(void) { hum_set(0, 110, 0, 0, W_SOFT); hum_trem(0, 0); click_set(0, 0, 0, 700); light_quiet(); hazard_quiet(); }
+static void wall_quiet(void);
+static void cues_off(void) { hum_set(0, 110, 0, 0, W_SOFT); hum_trem(0, 0); click_set(0, 0, 0, 700); light_quiet(); hazard_quiet(); wall_quiet(); }
 static float s_hp[2] = { -1, -1 };
 static int s_inplay;
 
@@ -493,6 +501,44 @@ static void meter_words(int slot, char *out, size_t cap) {
     if (bars >= 3) snprintf(out, cap, ", X-ray ready");
     else snprintf(out, cap, ", %d %s", bars, bars == 1 ? "bar" : "bars");
 }
+/* ---------- walls ----------
+ * The stage's fight line (as FGConstrain in MKX): left wall point (x, y, z) at 0x833863F8, right wall point at
+ * 0x83386404, found 2026-11-30 in Practice: the dummy pushed into the right wall stopped at x 1300.0, and -1300 / 1300
+ * sit there with the 600 camera separation (0x833863E0) and the 2600 length (0x83386414) beside them. The line runs
+ * along x (both points' y and z are 0; a fighter's A_Z is height), so a fighter's place on it is x - left wall x.
+ * Walking alone toward a wall stops 600 from the opponent (the camera), not at the wall. */
+#define WALL_L 0x833863F8u
+#define WALL_R 0x83386404u
+#define WALL_NEAR 0.15f                 /* of the stage length: the hum starts (TBlaze's MKX numbers) */
+static int wall_load(void) {
+    if (s_wall_snd == -2) s_wall_snd = sfx_load(L"wall_loop.wav");
+    return s_wall_snd;
+}
+static void wall_quiet(void) { if (s_wall_snd >= 0) loop_set(s_wall_snd, 0, 0); }
+/* how near the nearer fighter is to a wall: volume 0 (not near) .. 1 (at it), and the wall's side (-1 left, 1 right) */
+static float wall_near(const Fighter *a, const Fighter *b, float *pan) {
+    float lx = gf(WALL_L), rx = gf(WALL_R), len = rx - lx;
+    if (!isfinite(len) || len < 200 || len > 20000) return 0;
+    float best = 0;
+    const Fighter *f[2] = { a, b };
+    for (int i = 0; i < 2; i++) {
+        float t = f[i]->x - lx;
+        int right = t > len - t;
+        float d = clampf((right ? len - t : t) / len, 0, 1);
+        float v = d < WALL_NEAR ? 0.12f + 0.88f * (1 - d / WALL_NEAR) : 0;
+        if (v > best) { best = v; *pan = right ? 0.9f : -0.9f; }
+    }
+    return best;
+}
+static void wall_cue(const Fighter *me, const Fighter *op) {
+    if (!s_wall || wall_load() < 0) { wall_quiet(); return; }
+    float pan = 0, v = me->hp > 0 && op->hp > 0 ? wall_near(me, op, &pan) : 0;   /* knocked out: the round is over */
+    static int was;
+    int on = v > 0;
+    if (on != was) { log_line("fight: wall hum %s%s", on ? "on, " : "off", on ? (pan < 0 ? "left" : "right") : ""); was = on; }
+    loop_set(s_wall_snd, v * k_wgain[s_wall], pan);
+}
+
 void fight_poll(void) {
     Fighter me, op;
     /* the hum carries on through Finish Him (state 11) until the fatality starts: range matters there */
@@ -565,6 +611,7 @@ void fight_poll(void) {
         float interval = 0.450f * powf(0.085f / 0.450f, k);
         click_set(1.0f / interval, (0.075f + 0.035f * k) * vol, pan, s_air ? 935.0f : 700.0f);
     } else click_set(0, 0, 0, 700);
+    wall_cue(&me, &op);
     light_poll(me.x, op.x, vol);          /* Challenge Tower "Ancestral Light" only (towerlight.c) */
     tower_state_poll(op.obj, pan, vol);
     hazard_poll(me.x, me.hp, vol);              /* Challenge Tower falling hazards (hazard.c) */   /* Challenge Tower opponent states seen only on screen (Smoke turning red) */
@@ -606,7 +653,11 @@ void fight_key(int vk, int shift, int ctrl) {
      * the distance hum carries side, distance and airborne. */
     case VK_F8:                                   /* settings, saved at once */
         settings_load();
-        if (GetAsyncKeyState(VK_MENU) < 0) {      /* Alt: attack height sounds */
+        if (GetAsyncKeyState(VK_MENU) < 0 && shift) {   /* Alt+Shift: wall sounds off, 1-4 */
+            s_wall = (s_wall + 1) % 5;
+            if (!s_wall) { speak(L"Wall sounds off", 1); wall_quiet(); }
+            else { speakf(1, "Wall sounds %d of 4", s_wall); fset_preview(FS_WALL); }
+        } else if (GetAsyncKeyState(VK_MENU) < 0) {      /* Alt: attack height sounds */
             if (ctrl) {
                 if (!InterlockedExchange(&s_learning, 1)) {
                     HANDLE t = CreateThread(NULL, 0, height_learn_thread, NULL, 0, NULL);
@@ -660,6 +711,7 @@ void fset_value(int id, char *out, size_t cap) {
     case FS_DESC: snprintf(out, cap, "%s", desc[s_desc]); break;
     case FS_DESC_VOL: snprintf(out, cap, "%d of 5", s_dvol); break;
     case FS_VOLUME: if (s_master) snprintf(out, cap, "%d percent", s_master); else snprintf(out, cap, "off"); break;
+    case FS_WALL: if (s_wall) snprintf(out, cap, "%d of 4", s_wall); else snprintf(out, cap, "off"); break;
     default: out[0] = 0;
     }
 }
@@ -687,6 +739,7 @@ int fset_step(int id, int d) {
     case FS_DESC: s_desc = (s_desc + DESC_N + d) % DESC_N; break;
     case FS_DESC_VOL: ok = clamp_step(&s_dvol, d, 1, 5); break;
     case FS_VOLUME: ok = clamp_step(&s_master, 10 * d, 0, 100); master_apply(); break;
+    case FS_WALL: ok = clamp_step(&s_wall, d, 0, 4); if (!s_wall) wall_quiet(); break;
     default: return 0;
     }
     if (ok) settings_save();
@@ -725,6 +778,12 @@ void fset_preview(int id) {
         break;
     case FS_HEIGHT:
         if (s_hvol) height_play(H_MID, 0, 0, 0, k_hgain[s_hvol]);
+        break;
+    case FS_WALL:                         /* the hum from the right as at the wall, for a second */
+        if (!s_wall || wall_load() < 0) return;
+        s_preview_until = GetTickCount() + 1300;
+        loop_set(s_wall_snd, k_wgain[s_wall], 0.9f);
+        detach(preview_off);
         break;
     case FS_DESC_VOL: {
         wchar_t pat[MAX_PATH], p[MAX_PATH]; WIN32_FIND_DATAW fd;

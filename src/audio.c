@@ -63,6 +63,11 @@ typedef struct {
     int ringing;
 } Clicker;
 static Clicker s_click;
+
+/* One looping sample (the wall hum, wall_loop.wav): its level and pan glide to the targets (about 30 ms), so a
+ * changing distance never clicks; it starts again from its beginning when it was silent. */
+typedef struct { int id; double pos; float gain, pan, cg, cp; } Looper;
+static Looper s_loop = { -1, 0, 0, 0, 0, 0 };
 static float s_duck = 1.0f, s_duck_target = 1.0f;   /* the mod's own tones/hums dip under a clip */
 static uint32_t s_noise = 22222;
 volatile float g_master = 1.2f;
@@ -147,9 +152,18 @@ void click_set(float rate, float gain, float pan, float pitch) {
     LeaveCriticalSection(&s_lock);
 }
 
+void loop_set(int id, float gain, float pan) {
+    if (bad(gain) || bad(pan) || id < 0 || id >= s_nsamples) return;
+    EnterCriticalSection(&s_lock);
+    if (s_loop.id != id || s_loop.cg < 0.0005f) { if (s_loop.id != id) s_loop.cg = 0; s_loop.id = id; s_loop.cp = pan; if (s_loop.cg < 0.0005f) s_loop.pos = 0; }
+    s_loop.gain = gain < 0 ? 0 : gain; s_loop.pan = pan < -1 ? -1 : pan > 1 ? 1 : pan;
+    LeaveCriticalSection(&s_lock);
+}
+
 void hum_all_off(void) {
     s_click.rate = 0;
     EnterCriticalSection(&s_lock);
+    s_loop.gain = 0;
     for (int i = 0; i < NHUMS; i++) s_hums[i].gain = 0;
     LeaveCriticalSection(&s_lock);
 }
@@ -329,6 +343,19 @@ static void mix(short *out, int frames) {
             float x = sm->s[idx] * (1 - fr) + sm->s[idx + 1] * fr;
             buf[2 * n] += x * lg; buf[2 * n + 1] += x * rg;
             v->pos += v->step;
+        }
+    }
+    if (s_loop.id >= 0 && s_loop.id < s_nsamples && (s_loop.gain > 0.0001f || s_loop.cg > 0.0001f)) {
+        const Sample *sm = &s_samples[s_loop.id];
+        for (int n = 0; n < frames && sm->n > 2; n++) {
+            s_loop.cg += (s_loop.gain - s_loop.cg) * 0.0008f;
+            s_loop.cp += (s_loop.pan - s_loop.cp) * 0.0005f;
+            int idx = (int)s_loop.pos;
+            float fr = (float)(s_loop.pos - idx);
+            float x = (sm->s[idx] * (1 - fr) + sm->s[(idx + 1) % sm->n] * fr) * s_loop.cg;
+            buf[2 * n] += x * sqrtf(0.5f * (1 - s_loop.cp)); buf[2 * n + 1] += x * sqrtf(0.5f * (1 + s_loop.cp));
+            s_loop.pos += sm->step;
+            if (s_loop.pos >= sm->n) s_loop.pos -= sm->n;
         }
     }
     /* A voice clip plays over the mod's own cues, which duck under it. */

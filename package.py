@@ -21,6 +21,7 @@ files = [
     ('third_party/prism/LICENSE', 'licenses/Prism-MPL-2.0.txt'),
     ('third_party/minhook/LICENSE.txt', 'licenses/MinHook-BSD-2-Clause.txt'),
     ('data/sounds/Kenney-License.txt', 'licenses/Kenney-CC0.txt'),
+    ('data/sounds/TBlaze-MIT-License.txt', 'licenses/TBlaze-MKX-Access-MIT.txt'),
 ]
 for d, dest in (('out/MK9Access/fatalities', 'MK9Access/fatalities'), ('data/movelists', 'MK9Access/movelists'),
                 ('data/sounds', 'MK9Access/sounds'), ('out/MK9Access/story', 'MK9Access/story'),

@@ -1,0 +1,1 @@
+wall_loop.wav: made by TBlaze for MKX Access (https://github.com/ItsTBlaze/MKX-accessibility), MIT License, Copyright (c) 2026 ItsTBlaze. Used in MK9 Access for the wall sounds.

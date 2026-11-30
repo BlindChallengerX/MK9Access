@@ -11,10 +11,10 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { MI_CUE, MI_CUE_VOL, MI_HEALTH, MI_XRAY, MI_HEIGHT, MI_COMBO, MI_SPEECH, MI_DESC, MI_DESC_VOL, MI_FDESC, MI_FRAMES, MI_LAYOUT,
+enum { MI_CUE, MI_CUE_VOL, MI_WALL, MI_HEALTH, MI_XRAY, MI_HEIGHT, MI_COMBO, MI_SPEECH, MI_DESC, MI_DESC_VOL, MI_FDESC, MI_FRAMES, MI_LAYOUT,
        MI_LANG, MI_VOLUME, MI_CLOSE, MI_N };
 static const char *k_label[MI_N] = {
-    "Distance cue", "Distance cue volume", "Health tones", "X-ray ready sounds", "Attack height sounds", "Combo readout",
+    "Distance cue", "Distance cue volume", "Wall sounds", "Health tones", "X-ray ready sounds", "Attack height sounds", "Combo readout",
     "Speech during fights", "Descriptions", "Description voice volume", "Fighter looks at character select",
     "Frame data in Practice", "Keyboard layout",
     "Game language", "Overall volume", "Close menu",
@@ -22,7 +22,7 @@ static const char *k_label[MI_N] = {
 /* the fight.c setting behind an item, or -1 */
 static int fs_of(int i) {
     switch (i) {
-    case MI_CUE: return FS_CUE;       case MI_CUE_VOL: return FS_CUE_VOL; case MI_HEALTH: return FS_HEALTH;   case MI_XRAY: return FS_XRAY;
+    case MI_CUE: return FS_CUE;       case MI_CUE_VOL: return FS_CUE_VOL; case MI_WALL: return FS_WALL; case MI_HEALTH: return FS_HEALTH;   case MI_XRAY: return FS_XRAY;
     case MI_HEIGHT: return FS_HEIGHT; case MI_COMBO: return FS_COMBO;     case MI_SPEECH: return FS_SPEECH;
     case MI_DESC: return FS_DESC;     case MI_DESC_VOL: return FS_DESC_VOL; case MI_FDESC: return FS_FDESC; case MI_VOLUME: return FS_VOLUME;
     default: return -1;
