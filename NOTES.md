@@ -1232,3 +1232,8 @@ hazard.c (new). Notes for the next round of RE are here; the module header has t
   current card - scratch tryc.py's card-by-card walk was reliable.
 - Also open: a "Damage Boost" ([TowerIcons]) is spoken at the start of 51 and 192 (Test Your Sight) - unknown whether
   it is a real HUD badge. 105/259 invisible Smoke need nothing (the distance cue tracks him).
+
+## 1.0.23 released 2026-11-30
+Tag radar, every Test Your Sight table, unlock popups, 152/219/209 colour cues, falling hazards + floor fire (sections
+above). Commit 9158025, GitHub v1.0.23 (1529 files, Defender clean); a 1.0.22 scratch folder (dummy mk9.exe,
+-Installed 99.0.0) self-updated from GitHub by a hand run (4 changed files; settings.txt + mk9.toml kept). Zip recycled.
