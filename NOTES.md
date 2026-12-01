@@ -1339,7 +1339,9 @@ mk9.exe, -Installed 99.0.0) self-updated from GitHub by a hand run (8 changed fi
   Ctrl+F12 sets for players).
 
 ## 1.0.27 released 2026-12-01
-Spanish mod phrases (section above). Details of the release below once published.
+Spanish mod phrases (section above). Commit c0159c7, GitHub v1.0.27 (1535 files, Defender clean); a 1.0.26 folder from
+the GitHub zip (dummy mk9.exe, -Installed 99.0.0) self-updated by a hand run (lang\es.tsv + fighter_descriptions_es.tsv
+arrived; settings.txt + mk9.toml kept). Zip recycled. Game folder on 1.0.27. Unheard by a Spanish speaker.
 
 ## NVDA "sleep mode needed for F4" report (2026-12-01)
 Not reproduced by the user or by bot: with NVDA awake, F4, menu arrows, Shift+F4, F6, F12 all reached the mod and NVDA
