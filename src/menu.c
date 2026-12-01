@@ -245,7 +245,11 @@ static int krypt_marker_get(uint32_t h, float *x, float *sc) {
  * Returns the spoken word, or NULL for any other text. */
 static const char *ml_range_word(const char *t) {
     static const char *rng[][2] = { { "Touching", "touching" }, { "Close", "close" }, { "Sweep", "sweep" },
-        { "Jump", "jump" }, { "Far", "far" }, { "Varies", "varies" }, { "Anywhere", "anywhere" }, { "Mid", "mid" } };
+        { "Jump", "jump" }, { "Far", "far" }, { "Varies", "varies" }, { "Anywhere", "anywhere" }, { "Mid", "mid" },
+        /* the game's own words in Spanish ([Movelist.Details] in Coalesced.spa) and its other English keys */
+        { "Short range", "close" }, { "Medium range", "mid" }, { "Long range", "far" }, { "Any", "anywhere" },
+        { "Pegado", "touching" }, { "Salto", "jump" }, { "Var\xc3\xad" "a", "varies" }, { "Cualquiera", "anywhere" },
+        { "Distancia corta", "close" }, { "Distancia media", "mid" }, { "Distancia larga", "far" } };
     for (size_t i = 0; i < sizeof rng / sizeof rng[0]; i++) if (!_stricmp(t, rng[i][0])) return rng[i][1];
     return NULL;
 }
@@ -1209,6 +1213,8 @@ static void ml_row_text(int i, int with_section, char *msg, size_t cap) {
             char note[96];
             snprintf(note, sizeof note, "%s", g_ml[h + 1] + 1);
             char *e = strrchr(note, ')'); if (e) *e = 0;
+            size_t nl = strlen(note);
+            while (nl && (note[nl - 1] == '.' || note[nl - 1] == ' ')) note[--nl] = 0;   /* the row adds its own ". " */
             if (note[0]) note[0] = (char)tolower((unsigned char)note[0]);
             size_t l = strlen(sec);
             snprintf(sec + l, sizeof sec - l, ", %s", note);
@@ -1488,10 +1494,12 @@ static FDesc *g_fdesc; static int g_nfdesc, g_fdesc_loaded;
 static const char *fdesc_get(const char *name) {
     if (!g_fdesc_loaded) {
         g_fdesc_loaded = 1;
-        wchar_t p[MAX_PATH]; swprintf(p, MAX_PATH, L"%lsfighter_descriptions.tsv", g_mod_dir);
-        FILE *f = _wfopen(p, L"rb");
+        /* a Spanish game: fighter_descriptions_es.tsv (same names), English when it is missing */
+        wchar_t p[MAX_PATH]; FILE *f = NULL;
+        if (lang_code() == 5) { swprintf(p, MAX_PATH, L"%lsfighter_descriptions_es.tsv", g_mod_dir); f = _wfopen(p, L"rb"); }
+        if (!f) { swprintf(p, MAX_PATH, L"%lsfighter_descriptions.tsv", g_mod_dir); f = _wfopen(p, L"rb"); }
         if (f) {
-            char line[2048]; int cap = 0;
+            char line[4096]; int cap = 0;
             while (fgets(line, sizeof line, f)) {
                 line[strcspn(line, "\r\n")] = 0;
                 char *tab = strchr(line, '\t');

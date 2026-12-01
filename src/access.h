@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "rex_mod.h"
 
-#define MOD_VERSION "1.0.26"
+#define MOD_VERSION "1.0.27"
 
 extern wchar_t g_game_dir[MAX_PATH];   /* folder of mk9.exe, with trailing backslash */
 extern wchar_t g_mod_dir[MAX_PATH];    /* g_game_dir + "MK9Access\" */
@@ -85,6 +85,9 @@ int keys_pc_on(void);
 void keys_poll(void);                  /* hooks the game window's messages (PC layout: right Shift/Ctrl, Enter/Backspace in fights) */
 void keys_shutdown(void);
 int keys_for_button(const char *token, char *out, size_t cap);
+int lang_known(void);                  /* lang_code() is the game's real language (keys_init ran) */
+int tr_on(void);                       /* tr.c: the mod's phrases are translated (Spanish game) */
+wchar_t *tr_text(const wchar_t *text); /* tr.c: translated copy (free it) or NULL */
 int lang_code(void);                   /* the game's language: 1 English, 5 Spanish, 9 Portuguese, 4 French, 3 German, 6 Italian */
 const wchar_t *lang_file_ext(void);    /* its Coalesced.* extension: eng, spa, ... */
 void lang_cycle(int back);             /* Ctrl+F12 (Ctrl+Shift+F12 back): the game's language at the next start */

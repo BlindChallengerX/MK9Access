@@ -1315,3 +1315,34 @@ one hum for both fighters (the nearer decides), off at a KO, in the pause menu, 
 ## 1.0.26 released 2026-11-30
 Wall sounds (section above). Commit 9d2a17c, GitHub v1.0.26 (1533 files, Defender clean); a 1.0.25 scratch folder (dummy
 mk9.exe, -Installed 99.0.0) self-updated from GitHub by a hand run (8 changed files; settings.txt + mk9.toml kept). Zip recycled.
+
+## Spanish mod phrases (forum post 80, 2026-11-30: "full Spanish, moves, attacks and the mod's menus")
+- src/tr.c translates everything the mod says, inside speak(), when the game runs in Spanish (lang_code() 5, known
+  after keys_init: lang_known()). Table: data/lang/es.tsv -> MK9Access\lang\es.tsv ("English<TAB>Spanish"; build.sh,
+  deploy.sh and package.py copy it). Order: whole text (also without a final "." / ":", also any letter case), then
+  patterns (%s any text, translated again; %d a number, "." -> ","; {1} {2} reorder), a pattern spanning ". " / ", "
+  before the text is split there, short ones ("%s and %s") only on the pieces; then split at ". ", ", ", ": ".
+  A plain row of several sentences also adds each sentence pair (same count both sides). Unmatched pieces with Latin
+  letters are logged "tr miss" (the game's own Spanish shows up there too: noise, not a gap); "TR from: <English>"
+  is logged before each translated SAY.
+- Don't add short pattern rows that can catch move names: "Tag %s" turned "Tag Out" into "Relevo Out" (removed; the
+  keyboard layout description now says "Front punch, T." with a comma so the action is a piece of its own).
+- Move lists: move names stay as the game shows them (the Spanish game keeps them English; user default, 2026-12-01);
+  inputs use the game's Spanish button words (Puñetazo frontal ... Bloquear, the same as the Spanish fatality clips),
+  headings and the mod's "Distance:" words are translated. The Spanish game renames the [Movelist.Details] distance
+  tags (Pegado, Salto, Varía, Cualquiera, Distancia corta/media/larga): ml_range_word knows them now, before only
+  English ones matched, so Spanish finishing rows had no distance. Heading notes lost their doubled full stop.
+- Fighter looks: data/fighter_descriptions_es.tsv (translated 2026-12-01 by a subagent; names column unchanged), used
+  in a Spanish game.
+- Offline check: `tools/trtest.sh < english_lines.txt` prints English<TAB>Spanish for each line, misses on stderr.
+- Test in game: `--user_language=5` (the port's own windows stay English unless mk9_online_language = es, which
+  Ctrl+F12 sets for players).
+
+## 1.0.27 released 2026-12-01
+Spanish mod phrases (section above). Details of the release below once published.
+
+## NVDA "sleep mode needed for F4" report (2026-12-01)
+Not reproduced by the user or by bot: with NVDA awake, F4, menu arrows, Shift+F4, F6, F12 all reached the mod and NVDA
+spoke each reply (loopback recording, NVDA handles injected keys by default). A low-level hook holding each F4 down
+150 ms (a busy screen reader) still lost no 60 ms tap of 10 (GetAsyncKeyState polling is not the problem). Likely an
+old version on the reporter's side (1.0.20 and older could fail to install updates).

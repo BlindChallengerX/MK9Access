@@ -1,0 +1,397 @@
+# MK9 Access: the mod's own phrases in Spanish (src/tr.c). English<TAB>Spanish.
+# %s = any text (translated again: the game's own Spanish passes through), %d = a number. {1} {2} take the pieces by
+# number when Spanish changes their order. Plain rows match the whole text or a piece between ". " and ", ".
+# Terms follow the game's Spanish text: Torneo (Ladder), Práctica, monedas (koins), Kripta, Torre de los Retos,
+# Puñetazo frontal / posterior, Patada frontal / posterior, Bloquear. The player is addressed with tú.
+
+# ---- start, updates, errors ----
+MK9 Access loaded	MK9 Access cargado
+Game update %s is ready. It installs when you close the game.	La actualización %s del juego está lista. Se instala cuando cierres el juego.
+MK9 Access update %s is ready. It installs when you close the game.	La actualización %s de MK9 Access está lista. Se instala cuando cierres el juego.
+Game updated to version %s.	Juego actualizado a la versión %s.
+MK9 Access updated to version %s.	MK9 Access actualizado a la versión %s.
+The game update to version %s could not be installed. %s It will try again when you close the game.	La actualización del juego a la versión %s no se pudo instalar. %s Lo intentará de nuevo cuando cierres el juego.
+The MK9 Access update to version %s could not be installed. %s It will try again when you close the game.	La actualización de MK9 Access a la versión %s no se pudo instalar. %s Lo intentará de nuevo cuando cierres el juego.
+The game update to version %s could not be installed. It will try again when you close the game.	La actualización del juego a la versión %s no se pudo instalar. Lo intentará de nuevo cuando cierres el juego.
+The MK9 Access update to version %s could not be installed. It will try again when you close the game.	La actualización de MK9 Access a la versión %s no se pudo instalar. Lo intentará de nuevo cuando cierres el juego.
+Another program had one of its files open. Close the game and wait a few seconds before starting it again.	Otro programa tenía abierto uno de sus archivos. Cierra el juego y espera unos segundos antes de volver a abrirlo.
+Windows did not allow writing to the game folder. If the game is in Program Files or Documents, move the folder somewhere else, such as your Downloads folder.	Windows no permitió escribir en la carpeta del juego. Si el juego está en Archivos de programa o en Documentos, mueve la carpeta a otro sitio, por ejemplo a Descargas.
+A security program blocked one of its files.	Un programa de seguridad bloqueó uno de sus archivos.
+MK9 Access: %s. The game port may have been updated. The mod has switched itself off so the game keeps running. Please look for an MK9 Access update.	MK9 Access: %s. Puede que el port del juego se haya actualizado. El mod se ha desactivado para que el juego siga funcionando. Busca una actualización de MK9 Access.
+it could not find the game's code	no encontró el código del juego
+the game's code is not where it expects	el código del juego no está donde lo espera
+
+# ---- settings menu (F4) ----
+MK9 Access %s settings. %s	Ajustes de MK9 Access %s. %s
+Up and Down choose, Left and Right change, A plays the sound, B closes.	Arriba y Abajo eligen, Izquierda y Derecha cambian, A reproduce el sonido, B cierra.
+Up and Down choose, Left and Right change, Enter plays the sound, Escape closes.	Arriba y Abajo eligen, Izquierda y Derecha cambian, Intro reproduce el sonido, Escape cierra.
+Settings closed	Ajustes cerrados
+Distance cue	Señal de distancia
+Distance cue volume	Volumen de la señal de distancia
+Wall sounds	Sonidos de pared
+Health tones	Tonos de vida
+X-ray ready sounds	Sonidos de X-Ray listo
+Attack height sounds	Sonidos de altura de ataque
+Combo readout	Lectura de kombos
+Speech during fights	Voz durante los combates
+Descriptions	Descripciones
+Description voice volume	Volumen de la voz de descripción
+Fighter looks at character select	Aspecto del luchador en la selección
+Frame data in Practice	Datos de frames en Práctica
+Keyboard layout	Distribución del teclado
+Game language	Idioma del juego
+Overall volume	Volumen general
+Close menu	Cerrar menú
+after every attack	tras cada ataque
+on F10 only	solo con F10
+original PC keys	teclas originales de PC
+port keys	teclas del port
+clicks	clics
+hum	zumbido
+off	desactivado
+on	activado
+voice	voz
+recorded voice	voz grabada
+screen reader	lector de pantalla
+in Practice	en Práctica
+in every fight	en todos los combates
+at 50 and 25 percent	al 50 y al 25 por ciento
+at 75, 50 and 25 percent	al 75, al 50 y al 25 por ciento
+on F6 and after resting on a fighter	con F6 y al detenerte en un luchador
+on F6 only	solo con F6
+%d of %d	%d de %d
+
+# ---- fight keys and cues ----
+Not in a fight	No estás en un combate
+%s %d percent	%s %d por ciento
+%d percent	%d por ciento
+Took %d hits, %d percent	Recibiste %d golpes, %d por ciento
+%d hits, %d percent	%d golpes, %d por ciento
+Took %d percent	Recibiste %d por ciento
+partner %s %d percent	compañero %s %d por ciento
+X-ray ready	X-Ray listo
+1 bar	1 barra
+%d bars	%d barras
+%s tags in	Entra %s
+%s wins	Gana %s
+Player %d	Jugador %d
+Player %d wins	Gana el jugador %d
+Opponent	Rival
+You	Tú
+Wall sounds off	Sonidos de pared desactivados
+Wall sounds %d of 4	Sonidos de pared %d de 4
+Attack height sounds off	Sonidos de altura de ataque desactivados
+Attack height sounds %d of 4	Sonidos de altura de ataque %d de 4
+Speech during fights on	Voz durante los combates activada
+Speech during fights off	Voz durante los combates desactivada
+Distance volume %d of 4	Volumen de distancia %d de 4
+Health tones off	Tonos de vida desactivados
+Health tones at 50 and 25 percent	Tonos de vida al 50 y al 25 por ciento
+Health tones at 75, 50 and 25 percent	Tonos de vida al 75, al 50 y al 25 por ciento
+Distance cue off	Señal de distancia desactivada
+Distance clicks	Clics de distancia
+Distance hum	Zumbido de distancia
+Attack heights. Each one landing, then blocked.	Alturas de ataque. Cada una acertando y luego bloqueada.
+High	Alto
+Mid	Medio
+Low	Bajo
+Overhead	Por arriba
+Description voice volume %d of 5	Volumen de la voz de descripción %d de 5
+Descriptions: recorded voice	Descripciones: voz grabada
+Descriptions: screen reader	Descripciones: lector de pantalla
+Descriptions off	Descripciones desactivadas
+Koffins are listed in the Krypt	Los ataúdes se enumeran en la Kripta
+Nothing recorded yet. F5 records the opponent.	Todavía no hay nada grabado. F5 graba al rival.
+While recording, your fighter blocks standing	Mientras grabas, tu luchador bloquea de pie
+While recording, your fighter blocks crouching	Mientras grabas, tu luchador bloquea agachado
+While recording, your fighter stands still	Mientras grabas, tu luchador se queda quieto
+
+# ---- Practice: recording and frame data (port 1.4.2+) ----
+Recording. Your controls move the opponent while your fighter stands still. F5 ends it.	Grabando. Tus controles mueven al rival mientras tu luchador se queda quieto. F5 termina.
+The opponent only moves if Enemy type is Human in the pause menu's AI options.	El rival solo se mueve si el tipo de enemigo es Humano en las opciones de IA del menú de pausa.
+Recording. F5 ends it.	Grabando. F5 termina.
+Recorded %s. F6 plays it back, F7 loops it.	Grabado: %s. F6 lo reproduce, F7 lo repite en bucle.
+Recording ended. Nothing recorded.	Grabación terminada. No se grabó nada.
+Playing back, in a loop. F6 stops it.	Reproduciendo en bucle. F6 lo detiene.
+Playing back. F6 stops it.	Reproduciendo. F6 lo detiene.
+Playback stopped.	Reproducción detenida.
+Loop on	Bucle activado
+Loop off	Bucle desactivado
+%d seconds	%d segundos
+Recovery %d	Recuperación %d
+%s minus %s	%s menos %s
+%s plus %s	%s más %s
+Frame data is only shown in Practice	Los datos de frames solo se muestran en Práctica
+Frame data after every attack	Datos de frames tras cada ataque
+Frame data on F10 only	Datos de frames solo con F10
+No frame data yet	Todavía no hay datos de frames
+Startup %d	Arranque %d
+Total %d	Total %d
+On hit %d	Al golpear %d
+On block %d	Al bloquear %d
+
+# ---- keyboard layouts (Shift+F12) and button names ----
+Front punch	Puñetazo frontal
+Back punch	Puñetazo posterior
+Front kick	Patada frontal
+Back kick	Patada posterior
+Throw	Agarre
+Block	Bloquear
+Flip stance	Cambiar de postura
+Tag	Relevo
+Pause	Pausa
+Original PC keys	Teclas originales de PC
+Port keys	Teclas del port
+Could not save the current keys.	No se pudieron guardar las teclas actuales.
+Restart the game to use them.	Reinicia el juego para usarlas.
+Move with W A S D or the arrows.	Muévete con W A S D o las flechas.
+Up %s, down %s, back %s, forward %s.	Arriba %s, abajo %s, atrás %s, adelante %s.
+In menus %s accepts, %s goes back	En los menús %s acepta y %s vuelve atrás
+Shift F12 switches layouts	Mayús F12 cambia de distribución
+%s or %s	%s o %s
+up arrow	flecha arriba
+down arrow	flecha abajo
+left arrow	flecha izquierda
+right arrow	flecha derecha
+Enter	Intro
+Escape	Escape
+Backspace	Retroceso
+Space	Espacio
+Control	Control
+Shift	Mayús
+Delete	Suprimir
+Insert	Insertar
+Home	Inicio
+End	Fin
+Page Up	Re Pág
+Page Down	Av Pág
+numpad plus	más del teclado numérico
+numpad minus	menos del teclado numérico
+numpad star	asterisco del teclado numérico
+numpad slash	barra del teclado numérico
+numpad Enter	Intro del teclado numérico
+minus	menos
+equals	igual
+left bracket	corchete izquierdo
+right bracket	corchete derecho
+semicolon	punto y coma
+apostrophe	apóstrofo
+grave	acento grave
+backslash	barra invertida
+comma	coma
+period	punto
+slash	barra
+right bumper	botón superior derecho
+left bumper	botón superior izquierdo
+right trigger	gatillo derecho
+left trigger	gatillo izquierdo
+View button	botón Vista
+%s button	botón %s
+Player 1 has the arrow keys back.	El jugador 1 vuelve a tener las flechas.
+
+# ---- move lists: inputs (the game's Spanish button words), distances, headings ----
+front punch	puñetazo frontal
+back punch	puñetazo posterior
+front kick	patada frontal
+back kick	patada posterior
+back	atrás
+forward	adelante
+up	arriba
+down	abajo
+block	bloquear
+throw	agarre
+tag	relevo
+flip stance	cambiar de postura
+no input listed	sin entrada indicada
+No move list loaded	No hay lista de movimientos cargada
+%s move list	Lista de movimientos de %s
+%s super moves	Movimientos especiales de %s
+move list	lista de movimientos
+Distance: touching	Distancia: pegado
+Distance: close	Distancia: corta
+Distance: mid	Distancia: media
+Distance: far	Distancia: larga
+Distance: jump	Distancia de salto
+Distance: sweep	Distancia de barrido
+Distance: varies	Distancia: varía
+Distance: anywhere	Distancia: cualquiera
+Basic attacks	Ataques básicos
+Kombo attacks	Ataques de kombo
+Special attacks	Ataques especiales
+Enhanced attacks	Ataques mejorados
+X-ray attack	Ataque X-Ray
+Finishing moves	Remates
+Tag kombos	Kombos de relevo
+Tag specials	Especiales de relevo
+Fast tags	Relevos rápidos
+
+# ---- menus, character select, Ladder, Kombat Kodes ----
+Press Start	Pulsa Start
+Choose your fighter	Elige a tu luchador
+Choose your fighter. %s	Elige a tu luchador. %s
+row %d, column %d	fila %d, columna %d
+row 7, column 1	fila 7, columna 1
+row 7, %d left of column 1	fila 7, %d a la izquierda de la columna 1
+Select: %s	Seleccionar: %s
+Continue	Continuar
+Ladder, fight %d of %d: %s.	Torneo, combate %d de %d: %s.
+Ladder.	Torneo.
+Rounds lost %s, matches lost %s.	Asaltos perdidos: %s. Combates perdidos: %s.
+Break: %s	Descanso: %s
+Player %d: %d %d %d	Jugador %d: %d %d %d
+1 player	1 jugador
+%d players	%d jugadores
+Change the number of players with Left and Right.	Cambia el número de jugadores con Izquierda y Derecha.
+Versus Mode, Team Ladder and Online wait for a second player. Connect a second controller, or open F2, Controls tab, and tick Two players on the same keyboard: player 2 then uses the arrows and the numpad.	El Modo Versus, el Torneo por equipos y el online esperan a un segundo jugador. Conecta un segundo mando, o abre F2, pestaña Controles, y marca Dos jugadores en el mismo teclado: el jugador 2 usará entonces las flechas y el teclado numérico.
+Unlocked: %s. Select closes it.	Desbloqueado: %s. Seleccionar lo cierra.
+Close	Cerrar
+Claim prize	Reclamar premio
+No fighter in focus	No hay ningún luchador seleccionado
+No description for %s	No hay descripción para %s
+Stats.	Estadísticas.
+mastered	dominado
+Blood spilled	Sangre derramada
+finishing moves	remates
+%d hour	%d hora
+%d hours	%d horas
+%d minute	%d minuto
+%d minutes	%d minutos
+X button	botón X
+A button	botón A
+Controller preset	Configuración del mando
+Controller preset %s	Configuración del mando %s
+Controller preset %s. Left and Right change it, Select keeps it, Back cancels.	Configuración del mando %s. Izquierda y Derecha la cambian, Seleccionar la guarda, Atrás cancela.
+Preset %s	Configuración %s
+%s. %s, %s. Select edits it.	%s. %s, %s. Seleccionar lo edita.
+Press the key you want for each action. %s	Pulsa la tecla que quieras para cada acción. %s
+Save configurations	Guardar configuración
+Sign in returns to the main menu. Continue without saving goes on, but progress may not be saved this session.	Iniciar sesión vuelve al menú principal. Continuar sin guardar sigue adelante, pero puede que el progreso de esta sesión no se guarde.
+Left and right to choose, A or Enter to confirm.	Izquierda y derecha para elegir, A o Intro para confirmar.
+A or Enter to confirm.	A o Intro para confirmar.
+
+# ---- Challenge Tower, minigames ----
+Challenge %s, %s	Reto %s, %s
+locked	bloqueado
+%s against %s	%s contra %s
+%s and %s	%s y %s
+As %s	Como %s
+Against %s	Contra %s
+Reward %s koins	Recompensa: %s monedas
+%s. Skip cost %s koins	%s. Saltarlo cuesta %s monedas
+Tasks: %s.	Tareas: %s.
+%s %d of %d	%s %d de %d
+Opponent: %s.	Rival: %s.
+Both fighters	Ambos luchadores
+Your opponent	Tu rival
+Test Your Luck. Slot machine with %d reels: your opponent and %d rule changes. Press Select to spin.	Prueba tu suerte. Tragaperras con %d rodillos: tu rival y %d cambios de reglas. Pulsa Seleccionar para girar.
+Charged	Cargado
+Spotlight: %s	Foco: %s
+The eye is under %s of %d. Follow its sound.	El ojo está bajo %s de %d. Sigue su sonido.
+the middle %s	la %s del medio
+the far left %s	la %s del extremo izquierdo
+the far right %s	la %s del extremo derecho
+the left %s	la %s de la izquierda
+the right %s	la %s de la derecha
+the %s %s from the left	la {2} {1} desde la izquierda
+the %s %s from the right	la {2} {1} desde la derecha
+%s from the left	%s desde la izquierda
+%s from the right	%s desde la derecha
+middle	centro
+far left	extremo izquierdo
+far right	extremo derecho
+left	izquierda
+right	derecha
+head	cabeza
+cup	copa
+skull	calavera
+1st	primera
+2nd	segunda
+3rd	tercera
+4th	cuarta
+5th	quinta
+6th	sexta
+7th	séptima
+8th	octava
+Light sound: the shimmer is the light. It rises as you near it, and chimes when you are in it. Outside it you lose health.	Sonido de la luz: el brillo es la luz. Sube al acercarte y suena una campanilla cuando estás dentro. Fuera de ella pierdes vida.
+Light sound: the shimmer is the healing light. It rises as you near it, and chimes when you are in it.	Sonido de la luz: el brillo es la luz curativa. Sube al acercarte y suena una campanilla cuando estás dentro.
+Light sound: the shimmer is the light. It rises as your opponent nears it, and chimes when they are in it.	Sonido de la luz: el brillo es la luz. Sube cuando tu rival se acerca y suena una campanilla cuando está dentro.
+light moved	la luz se movió
+Shao Kahn is %s: only %s hurts him	Shao Kahn está %s: solo le hace daño %s
+blue	azul
+orange	naranja
+Tag.	Relevo.
+Blue, tag	Azul, relevo
+Orange, tag	Naranja, relevo
+Cyrax is red. Don't hit him.	Cyrax está rojo. No le golpees.
+Cyrax is normal. Hit him.	Cyrax está normal. Golpéale.
+Smoke turned red. Stay away.	Smoke se ha puesto rojo. Aléjate.
+Smoke is back to normal.	Smoke vuelve a estar normal.
+
+# ---- Krypt ----
+Koffin pings on	Avisos de ataúdes activados
+Koffin pings off	Avisos de ataúdes desactivados
+%s, near, %d koins	%s, cerca, %d monedas
+%s, far, %d koins	%s, lejos, %d monedas
+ahead	delante
+No other koffins in view	No hay más ataúdes a la vista
+Not at a koffin	No estás ante un ataúd
+You have %d koins	Tienes %d monedas
+%d koins	%d monedas
+%s koins	%s monedas
+%d of %d koffins opened	%d de %d ataúdes abiertos
+%s percent	%s por ciento
+Not enough koins. It costs %d, you have %d.	No tienes monedas suficientes. Cuesta %d y tienes %d.
+Deadlands	Tierras Muertas
+Bloodmarsh	Pantano de Sangre
+Meadow of Despair	Prado de la Desesperación
+Hollow of Infestation	Hondonada de la Plaga
+
+# ---- fatalities ----
+Stage Fatality	Fatality de escenario
+%s: Babality	%s: Babality
+
+# ---- port windows (F1 online, F2 options): the mod's words around the port's own Spanish text ----
+checkbox, checked	casilla, marcada
+checkbox, not checked	casilla, sin marcar
+combo box	cuadro combinado
+button: Enter opens the Support me tab	botón: Intro abre la pestaña de apoyo
+link: Enter opens it in your web browser	enlace: Intro lo abre en el navegador
+in use	en uso
+Enter switches to it	Intro la elige
+%s tab, %d of %d	pestaña %s, %d de %d
+open	abierta
+Enter opens it	Intro la abre
+Control Tab changes tabs, F5 reads the tab.	Control Tab cambia de pestaña, F5 lee la pestaña.
+Saved.	Guardado.
+Saved. It applies when you start the game again.	Guardado. Se aplica cuando vuelvas a abrir el juego.
+It applies when you start the game again.	Se aplica cuando vuelvas a abrir el juego.
+Table columns: %s	Columnas de la tabla: %s
+%d of %d on this row	%d de %d en esta fila
+list. Enter goes into it, Escape comes back out.	lista. Intro entra en ella, Escape vuelve a salir.
+picture button	botón de imagen
+text box, typing. Type, then press Enter.	cuadro de texto, escribiendo. Escribe y pulsa Intro.
+text box. Enter to type in it, Enter again when done.	cuadro de texto. Intro para escribir, Intro otra vez al terminar.
+text box	cuadro de texto
+box empty	cuadro vacío
+Box empty	Cuadro vacío
+empty	vacío
+space	espacio
+has %s	tiene %s
+Box has %s	El cuadro tiene %s
+Added to what was there. The box had %s, now it has %s. Control A then Control V replaces it all.	Se añadió a lo que había. El cuadro tenía %s y ahora tiene %s. Control A y luego Control V lo reemplaza todo.
+The clipboard has the code %s: Control A selects what is in the box, then Control V replaces it.	El portapapeles tiene el código %s: Control A selecciona lo que hay en el cuadro y luego Control V lo reemplaza.
+The clipboard has the code %s: Control V pastes it.	El portapapeles tiene el código %s: Control V lo pega.
+Arrow keys move to the name box. Press Enter, type a username and press Enter to save it.	Las flechas llevan al cuadro del nombre. Pulsa Intro, escribe un nombre de usuario y pulsa Intro para guardarlo.
+Or press F1 to hide this window and play.	O pulsa F1 para ocultar esta ventana y jugar.
+Online window hidden. F1 shows it again.	Ventana online oculta. F1 la vuelve a mostrar.
+The keyboard does not control the game now: tick this again to play with it	El teclado no controla el juego ahora: vuelve a marcar esto para jugar con él
+MK9 Access already updates the game: it downloads while you play and installs when you close the game	MK9 Access ya actualiza el juego: descarga mientras juegas e instala cuando cierras el juego
+Code copied: %s. Paste it to the other player; they choose Join with a code.	Código copiado: %s. Pégaselo al otro jugador; que elija Unirse con un código.
+Diagnostics copied.	Diagnóstico copiado.
+Joined. %s	Te has unido. %s
+Could not join. %s	No se pudo unir. %s
+Connected to %s. F5 reads the connection. To leave, press F1 and choose End the session.	Conectado con %s. F5 lee la conexión. Para salir, pulsa F1 y elige Terminar la sesión.
+Online session over. The online window is open, and the game ignores the controller until it closes: press F1, or the View button and Y on the controller.	Sesión online terminada. La ventana online está abierta y el juego ignora el mando hasta que se cierre: pulsa F1, o el botón Vista e Y en el mando.
+%s tab	pestaña %s
+%s tab, %d of %d, open	pestaña %s, %d de %d, abierta
+Main menu	Menú principal

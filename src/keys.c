@@ -228,7 +228,8 @@ static void describe(char v[NB][320], const char *name, char *out, size_t cap) {
         char first[64]; snprintf(first, sizeof first, "%s", k[act[i].i]);   /* the fight key; menu extras come last */
         char *orw = act[i].i != 16 ? strstr(first, " or ") : NULL;
         if (orw) *orw = 0;
-        o += (size_t)snprintf(out + o, cap - o, "%s %s. ", act[i].what, first);
+        /* "Front punch, T." - the comma keeps the action a phrase of its own for the Spanish table (tr.c) */
+        o += (size_t)snprintf(out + o, cap - o, "%s, %s. ", act[i].what, first);
     }
     if (o < cap) snprintf(out + o, cap - o, "In menus %s accepts, %s goes back. Shift F12 switches layouts.", k[10], k[11]);
 }
@@ -289,6 +290,7 @@ void keys_game_thread(void) {
 typedef void *(*getflag_fn)(void *ret, const void *name);   /* std::string (std::string_view): MSVC hidden return */
 static getflag_fn p_getflag;
 static int g_lang = 1, g_lang_next;
+static volatile int g_lang_read;      /* keys_init has read the game's language */
 static const struct { int code; const wchar_t *ext; const char *online, *said; } k_lang[] = {
     { 1, L"eng", "en", "English. The game changes language when you start it again." },
     { 5, L"spa", "es", "Español. El juego cambia de idioma cuando lo vuelvas a abrir." },
@@ -301,6 +303,7 @@ static const struct { int code; const wchar_t *ext; const char *online, *said; }
 
 static int lang_index(int code) { for (int i = 0; i < NLANG; i++) if (k_lang[i].code == code) return i; return -1; }
 int lang_code(void) { return g_lang; }
+int lang_known(void) { return g_lang_read; }
 /* the language the game starts in next time, by its own name ("English", "Español") */
 void lang_next_name(char *out, size_t cap) {
     int i = lang_index(g_lang_next ? g_lang_next : g_lang);
@@ -377,6 +380,7 @@ void keys_init(void) {
     p_getflag = rt ? (getflag_fn)(void *)GetProcAddress(rt,
         "?GetFlagByName@cvar@rex@@YA?AV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@V?$basic_string_view@DU?$char_traits@D@std@@@4@@Z") : NULL;
     g_lang = read_lang();
+    g_lang_read = 1;
     log_line("keys: %s layout, live switch %s; game language %d", keys_pc_on() ? "PC" : "port",
              p_setflag ? "available" : "not available", g_lang);
     char udr[MAX_PATH]; flag_str("user_data_root", udr, sizeof udr);

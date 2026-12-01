@@ -184,10 +184,13 @@ Mod keys:
               English are one press apart). Each press says the language in
               that language. The game changes language when you start it
               again. Menus, dialogs and the game's texts are then read in that
-              language; the mod's own words (like "Main menu", the Challenge
-              Tower cards, the key lists) and the fatality descriptions stay
-              in English. Move lists are in English in every language, as in
-              the game itself.
+              language. In Spanish the mod's own words are Spanish too: its
+              settings menu, the Challenge Tower cards, the Krypt, the key
+              lists, fighter looks, and the move lists' inputs, headings and
+              distances. Move names stay as the game shows them (English, in
+              the Spanish game too). Story and fatality descriptions are
+              recorded in English and Spanish. In the other languages the
+              mod's own words are English.
 
 Port keys:
   F1    online (rooms, quick match, chat)

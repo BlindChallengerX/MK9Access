@@ -133,9 +133,20 @@ static void enqueue(const wchar_t *text, int interrupt, int stop) {
 /* During a fight nothing is spoken on its own (players lock in on the opponent by sound; forum feedback
  * 2026-11-25). The player's own mod keys and the Challenge Tower's objectives still speak: they force it. */
 static __thread int t_force;
+static void speak_now(const wchar_t *text, int interrupt);
 int speech_force(int on) { int was = t_force; t_force = on; return was; }
 
 void speak(const wchar_t *text, int interrupt) {
+    if (!text || !*text) return;
+    wchar_t *t = tr_text(text);           /* the mod's phrases in the game's language (tr.c) */
+    if (t) {
+        if (wcscmp(t, text)) { char *u = to_utf8(text); log_line("TR from: %s", u ? u : "?"); free(u); }
+        speak_now(t, interrupt); free(t); return;
+    }
+    speak_now(text, interrupt);
+}
+
+static void speak_now(const wchar_t *text, int interrupt) {
     if (!text || !*text) return;
     if (!t_force && fight_quiet()) {
         char *q = to_utf8(text);
