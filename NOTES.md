@@ -1374,3 +1374,17 @@ old version on the reporter's side (1.0.20 and older could fail to install updat
 Test Your Strike range + too-hard buzz (section above) and README lines. Commit 308152f, GitHub v1.0.28 (1535 files,
 Defender clean); a 1.0.27 folder from the GitHub zip (dummy mk9.exe, -Installed 99.0.0) self-updated by a hand run
 (4 changed files, settings.txt kept). Zip recycled. Game folder on 1.0.28. Unheard.
+
+## Minigame checks after 1.0.28 (2026-12-06, user: "start checks")
+All on test saves with tools/tower_strike.py / tools/tower_sight.py:
+- Test Your Strike, band from the mod's log, strike from the band's middle: 108 (P 314 / C 53, band 263-298) Success,
+  138 (366 / 53, 315-350) Success, 168 (418 / 53, 367-402) Success, Fight menu Strike (= mission1, 235 / 131) Success.
+  108 held just over the band (297-311): never charged, Failure, buzz on. Fight menu: charged on the way up, pushed to
+  244 -> Failure with the buzz first. In 168 the bot's 12 presses/s peaked at 398 (decay grows with height), so going
+  over is hard there.
+- Test Your Might 264 (marker 418): the bot peaked at 351 (one key at a time) / 390 (four keys at once), so the marker
+  could not be reached; the Might cue is the same code at every height (won at 157 earlier). 264 also reads
+  "Blocking Disabled. Confused" badges.
+- Test Your Sight 270 (7 cups, fastest): won twice from the mod's words (rest middle; rest far right, spotlight moved
+  middle -> far right).
+- "too hard" now logged once per try (was every re-entry); deployed, unreleased (log only, no sound change).

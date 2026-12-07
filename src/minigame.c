@@ -47,7 +47,7 @@ static float rdf(uint32_t a) { uint32_t u = g32(a); float f; memcpy(&f, &u, 4); 
 static volatile uint32_t s_fill_h;
 static volatile int s_fill = -1, s_target = -1, s_cell, s_strike, s_on, s_charged;
 static volatile DWORD s_target_t, s_fill_t;
-static int s_above, s_was_on, s_over;
+static int s_above, s_was_on, s_over, s_over_logged;
 static DWORD s_pip_t, s_over_t;
 
 /* Strike band in fill frames (see the header); a small margin inside the measured edges */
@@ -97,7 +97,7 @@ static void meter_poll(void) {
         if (s_was_on) { hum_set(SLOT_MG, 220, 0, 0, W_TRI); hum_trem(SLOT_MG, 0); s_was_on = 0; s_above = 0; s_over = 0; log_line("minigame: meter tone off (%s)", s_on ? "no meter frames" : "ended"); }
         return;
     }
-    if (!s_was_on) log_line("minigame: meter tone on");
+    if (!s_was_on) { log_line("minigame: meter tone on"); s_over_logged = 0; }
     s_was_on = 1;
     DWORD now = GetTickCount();
     /* Strike's band glow stays "idle" the whole time (checked 2026-11-20): the band comes from P and C instead. A
@@ -116,7 +116,7 @@ static void meter_poll(void) {
     s_above = good;
     /* too hard: a low buzz pair at once, then every 0.4 s while still over the band */
     if (over && (!s_over || now - s_over_t > 400)) {
-        if (!s_over) log_line("minigame: too hard, %d over the band top %d", s_fill, hi);
+        if (!s_over && !s_over_logged) { s_over_logged = 1; log_line("minigame: too hard, %d over the band top %d", s_fill, hi); }
         s_over_t = now;
         tone(196, 196, 0.07f, 0.10f, 0, W_SQUARE); tone_at(0.10f, 175, 175, 0.07f, 0.10f, 0, W_SQUARE);
     }
