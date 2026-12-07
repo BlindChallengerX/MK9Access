@@ -27,8 +27,12 @@ files = [
 for d, dest in (('out/MK9Access/fatalities', 'MK9Access/fatalities'), ('data/movelists', 'MK9Access/movelists'), ('data/lang', 'MK9Access/lang'),
                 ('data/sounds', 'MK9Access/sounds'), ('out/MK9Access/story', 'MK9Access/story'),
                 ('out/MK9Access/fatalities_es', 'MK9Access/fatalities_es'), ('out/MK9Access/story_es', 'MK9Access/story_es')):
-    for name in sorted(os.listdir(os.path.join(SRC, d))):
-        files.append((d + '/' + name, dest + '/' + name))
+    for root, dirs, names in os.walk(os.path.join(SRC, d)):   # with subfolders (sound packs: sounds/Hit sounds/MK1)
+        dirs.sort()
+        rel = os.path.relpath(root, os.path.join(SRC, d)).replace(os.sep, '/')
+        sub = '' if rel == '.' else rel + '/'
+        for name in sorted(names):
+            files.append((d + '/' + sub + name, dest + '/' + sub + name))
 
 missing = [s for s, _ in files if not os.path.isfile(os.path.join(SRC, s))]
 if missing: sys.exit('missing: ' + ', '.join(missing))

@@ -1388,3 +1388,37 @@ All on test saves with tools/tower_strike.py / tools/tower_sight.py:
 - Test Your Sight 270 (7 cups, fastest): won twice from the mod's words (rest middle; rest far right, spotlight moved
   middle -> far right).
 - "too hard" now logged once per try (was every re-entry); deployed, unreleased (log only, no sound change).
+
+## From MKX Access 1.1 (2026-12-07, user: "add any missing features from TBlaze's latest MKX release"; deployed, not committed or released)
+TBlaze released MKX Access 1.1 on 2026-12-07 (clone in Downloads\MKX-accessibility (TBlaze), pulled to f199d95).
+Taken into MK9, all in the F4 menu (now 28 items) and settings.txt:
+- Ducking sounds (fight.c duck_poll): action kind 0x00 standing / 0x0A standing block = up, 0x01 crouching / 0x09
+  crouching block = down (checked in Practice 2026-12-07), height > 5 or any other kind = neither (waits). Two polls to
+  count; the first state after a fight start or a pause is only learned (so the dummy set to Duck in AI Options makes
+  no sound). Packs in MK9Access\sounds\Ducking sounds\<name>\duck.wav + rise.wav (TBlaze's Woodblock default, MK1);
+  for both / me / opponent; order swappable; volume 0-4 (k_wgain x DUCK_G 0.6). Mine verified by bot; the opponent's
+  only by code (same path; no second player to make the dummy stand up after learning).
+- Enhanced move sound: meter (P_METER) drop summed while it falls, judged when it stops: 0.25-0.45 = one bar.
+  Verified with Scorpion's enhanced spear (0.33 -> 0.00). Breakers / X-rays log "meter spent". TBlaze's enhanced.wav from
+  the fighter's screen position (screen_pan: camera middle clamped to the walls, 330 each side). Volume per side.
+- Hit sound packs: MK9Access\sounds\Hit sounds\<name>\{high,mid,low,overhead}.wav; index 0 "Wooden knocks" = the mod's
+  own height_*.wav with their muffled blocked files; packs play blocked hits at half the hit gain (0.22 vs 0.45: TBlaze's
+  files are 5-8 dB hotter than the knocks). TBlaze's MK1, Drum kit, Notes ship with it. Saved by folder name.
+- Distance cue types: + tick and tone / sonar blip / woodblock (TBlaze's proximity*.wav) played by the sample-accurate
+  clicker (audio.c click_sample; gain x 1.3 = the built-in clicks' level, measured -18 dB peak vs -19). F8 cycles all 6.
+  Distance cue position: follows the opponent (default) or always in the middle.
+- Health tones for and X-ray ready sounds: both / mine / opponent's (xray_sounds 0-3; old 1 = both).
+- Combo readout: in Practice my hits name their heights ("2 hits, 7 percent, high, mid"; one hit "mid, 5 percent");
+  anything that starts with a throw is one throw ("throw, 12 percent": Scorpion's throw is 3 throw contacts + 2
+  overhead slams); Combo damage numbers off drops the percent. The readout and Practice frame data now QUEUE (both
+  used to interrupt; frame data cut the combo off 17 ms in).
+- Frame data in Practice: on F10 only / after every attack / plus and minus only ("On hit plus 4", the row before the
+  signed number). Shift+F10 cycles the three.
+- Overall volume up to 200 %. Menu sounds on/off.
+- Updates: install when the game closes / check and tell me (mk9update.ps1 -CheckOnly writes "available X", nothing
+  downloaded; tested in a scratch folder) / off (no script). update.c speaks "available".
+- audio.c NSAMPLES 16 -> 64 (packs load on first use). package.py now walks subfolders (sound packs).
+Not taken: MKX's Krypt navigation (different Krypt), Steam friends/invites, JAWS key passthrough, a mute key, the
+feedback sender, screen reader choice (Prism picks; possible follow-up).
+TBlaze's "MK1" packs don't say where the sounds come from (not made by his make_sounds.py); user decided 2026-12-07 to
+keep them in the release.

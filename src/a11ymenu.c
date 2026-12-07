@@ -11,13 +11,19 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { MI_CUE, MI_CUE_VOL, MI_WALL, MI_HEALTH, MI_XRAY, MI_HEIGHT, MI_COMBO, MI_SPEECH, MI_DESC, MI_DESC_VOL, MI_FDESC, MI_FRAMES, MI_LAYOUT,
-       MI_LANG, MI_VOLUME, MI_CLOSE, MI_N };
+/* 2026-12-07: items added from TBlaze's MKX Access 1.1 (distance cue sounds and position, per-fighter health / X-ray /
+ * enhanced move sounds, hit and ducking sound packs, ducking sounds, combo damage numbers, plus and minus frame data,
+ * menu sounds, updates). */
+enum { MI_CUE, MI_CUE_POS, MI_CUE_VOL, MI_WALL, MI_HEALTH, MI_HP_WHO, MI_XRAY, MI_ENH_ME, MI_ENH_OP, MI_HEIGHT, MI_HPACK,
+       MI_DUCK, MI_DPACK, MI_DUCK_WHO, MI_DUCK_ORDER, MI_COMBO, MI_COMBO_DMG, MI_SPEECH, MI_DESC, MI_DESC_VOL, MI_FDESC,
+       MI_FRAMES, MI_LAYOUT, MI_LANG, MI_MENU_SND, MI_VOLUME, MI_UPDATES, MI_CLOSE, MI_N };
 static const char *k_label[MI_N] = {
-    "Distance cue", "Distance cue volume", "Wall sounds", "Health tones", "X-ray ready sounds", "Attack height sounds", "Combo readout",
-    "Speech during fights", "Descriptions", "Description voice volume", "Fighter looks at character select",
-    "Frame data in Practice", "Keyboard layout",
-    "Game language", "Overall volume", "Close menu",
+    "Distance cue", "Distance cue position", "Distance cue volume", "Wall sounds", "Health tones", "Health tones for",
+    "X-ray ready sounds", "Your enhanced move sound", "Opponent enhanced move sound", "Attack height sounds",
+    "Attack height sound pack", "Ducking sounds", "Ducking sound pack", "Ducking sounds for", "Ducking sound order",
+    "Combo readout", "Combo damage numbers", "Speech during fights", "Descriptions", "Description voice volume",
+    "Fighter looks at character select", "Frame data in Practice", "Keyboard layout", "Game language", "Menu sounds",
+    "Overall volume", "Updates", "Close menu",
 };
 /* the fight.c setting behind an item, or -1 */
 static int fs_of(int i) {
@@ -25,6 +31,10 @@ static int fs_of(int i) {
     case MI_CUE: return FS_CUE;       case MI_CUE_VOL: return FS_CUE_VOL; case MI_WALL: return FS_WALL; case MI_HEALTH: return FS_HEALTH;   case MI_XRAY: return FS_XRAY;
     case MI_HEIGHT: return FS_HEIGHT; case MI_COMBO: return FS_COMBO;     case MI_SPEECH: return FS_SPEECH;
     case MI_DESC: return FS_DESC;     case MI_DESC_VOL: return FS_DESC_VOL; case MI_FDESC: return FS_FDESC; case MI_VOLUME: return FS_VOLUME;
+    case MI_CUE_POS: return FS_CUE_POS; case MI_HP_WHO: return FS_HP_WHO; case MI_ENH_ME: return FS_ENH_ME; case MI_ENH_OP: return FS_ENH_OP;
+    case MI_HPACK: return FS_HPACK;   case MI_DUCK: return FS_DUCK;       case MI_DPACK: return FS_DPACK; case MI_DUCK_WHO: return FS_DUCK_WHO;
+    case MI_DUCK_ORDER: return FS_DUCK_ORDER; case MI_COMBO_DMG: return FS_COMBO_DMG; case MI_MENU_SND: return FS_MENU_SND;
+    case MI_UPDATES: return FS_UPDATES;
     default: return -1;
     }
 }
@@ -50,7 +60,8 @@ static void value_of(int i, char *out, size_t cap) {
     out[0] = 0;
     if (fs >= 0) { fset_value(fs, out, cap); return; }
     switch (i) {
-    case MI_FRAMES: snprintf(out, cap, "%s", im_fd_auto() ? "after every attack" : "on F10 only"); break;
+    case MI_FRAMES: { static const char *f[3] = { "on F10 only", "after every attack", "plus and minus only" };
+                      snprintf(out, cap, "%s", f[im_fd_auto() % 3]); break; }
     case MI_LAYOUT: snprintf(out, cap, "%s", keys_pc_on() ? "original PC keys" : "port keys"); break;
     case MI_LANG: lang_next_name(out, cap); break;
     default: break;
@@ -62,14 +73,16 @@ static void item_line(int i, char *out, size_t cap) {
     snprintf(out, cap, "%s%s%s, %d of %d", k_label[i], v[0] ? ", " : "", v, i + 1, MI_N);
 }
 
-static void snd_move(void) { tone_at(0, 1047, 1047, 0.025f, 0.05f, 0, W_SOFT); }
-static void snd_edge(void) { tone_at(0, 196, 185, 0.07f, 0.09f, 0, W_SOFT); }
+static void snd_move(void) { if (menu_sounds_on()) tone_at(0, 1047, 1047, 0.025f, 0.05f, 0, W_SOFT); }
+static void snd_edge(void) { if (menu_sounds_on()) tone_at(0, 196, 185, 0.07f, 0.09f, 0, W_SOFT); }
 
 static void menu_open(void) {
     s_open = 1;
-    tone_at(0, 523, 523, 0.06f, 0.08f, 0, W_SOFT);
-    tone_at(0.06f, 784, 784, 0.08f, 0.08f, 0, W_SOFT);
-    char line[600], it[200];
+    if (menu_sounds_on()) {
+        tone_at(0, 523, 523, 0.06f, 0.08f, 0, W_SOFT);
+        tone_at(0.06f, 784, 784, 0.08f, 0.08f, 0, W_SOFT);
+    }
+    char line[600], it[240];
     item_line(s_item, it, sizeof it);
     snprintf(line, sizeof line, "MK9 Access %s settings. %s%s", MOD_VERSION,
              s_hinted ? "" : s_by_pad ? "Up and Down choose, Left and Right change, A plays the sound, B closes. "
@@ -81,8 +94,10 @@ static void menu_open(void) {
 
 static void menu_close(void) {
     s_open = 0;
-    tone_at(0, 784, 784, 0.06f, 0.08f, 0, W_SOFT);
-    tone_at(0.06f, 523, 523, 0.08f, 0.08f, 0, W_SOFT);
+    if (menu_sounds_on()) {
+        tone_at(0, 784, 784, 0.06f, 0.08f, 0, W_SOFT);
+        tone_at(0.06f, 523, 523, 0.08f, 0.08f, 0, W_SOFT);
+    }
     say("Settings closed");
     log_line("a11y menu: closed");
 }
@@ -91,12 +106,12 @@ static void menu_move(int d) {
     int n = s_item + d;
     if (n < 0 || n >= MI_N) { snd_edge(); n = (n + MI_N) % MI_N; } else snd_move();
     s_item = n;
-    char line[200]; item_line(s_item, line, sizeof line); say(line);
+    char line[240]; item_line(s_item, line, sizeof line); say(line);
 }
 
 static void menu_jump(int to) {
     s_item = to; snd_move();
-    char line[200]; item_line(s_item, line, sizeof line); say(line);
+    char line[240]; item_line(s_item, line, sizeof line); say(line);
 }
 
 /* d: -1 / +1 = Left / Right; d == 0: Enter */
@@ -118,7 +133,7 @@ static void menu_change(int d) {
     }
     switch (i) {
     case MI_FRAMES:
-        im_fd_auto_set(!im_fd_auto()); fset_save();
+        im_fd_auto_set((im_fd_auto() + 3 + d) % 3); fset_save();
         value_of(i, v, sizeof v); say(v);
         break;
     case MI_LAYOUT: keys_toggle(); break;           /* says the new keys itself */

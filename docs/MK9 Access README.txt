@@ -161,7 +161,7 @@ Mod keys:
               in an online session with no window open: the connection
   F6          health and super meter of both fighters ("Scorpion 72 percent, 1 bar");
               at character select: what the fighter under the cursor looks like
-  F8          distance cue: clicks, hum, or off
+  F8          distance cue: clicks, hum, tick and tone, sonar blip, woodblock, or off
   Ctrl+F8     distance cue volume, 4 steps
   Shift+F8    health tones: at 50 and 25 percent, also at 75, or off
   Ctrl+Shift+F8  speech during fights on or off (off at first)
@@ -171,7 +171,7 @@ Mod keys:
               These settings are kept for the next start, and all of them are
               also in the settings menu (F4).
   F10         Practice: the last attack's frame data
-  Shift+F10   Practice: frame data read after every attack, on or off
+  Shift+F10   Practice: frame data read after every attack, only plus and minus, or on F10 only
   Shift+F4    Krypt: the other koffins in view
   Ctrl+F4     Krypt: koffin pings on or off
   F12         repeat the last thing said
@@ -203,10 +203,14 @@ Port keys:
 
 
 The settings menu (F4, or on a controller hold the View button and press A) has every
-setting of the mod in one list: distance cue and its volume, wall sounds, health tones,
-attack height sounds, combo readout, speech during fights, descriptions and
-their voice volume, frame data in Practice, keyboard layout, game language and
-the overall volume of the mod's sounds. Up and Down choose, Left and Right
+setting of the mod in one list, in this order: distance cue, its position and
+volume, wall sounds, health tones and who they are for, X-ray ready sounds,
+your and your opponent's enhanced move sound, attack height sounds and their
+sound pack, ducking sounds, their pack, who they are for and their order, combo
+readout and its damage numbers, speech during fights, descriptions and their
+voice volume, fighter looks, frame data in Practice, keyboard layout, game
+language, menu sounds, the overall volume of the mod's sounds (up to 200
+percent) and updates. Up and Down choose, Left and Right
 change the value (saved at once; a sound plays at its new setting), Enter or A
 plays the sound again (on Attack height sounds: each height, named), Home and
 End jump to the first and last item, Escape or B closes it. While it is open
@@ -232,7 +236,11 @@ from the side the opponent is on and speed up as they come closer: about two
 a second at full screen apart, about twelve when you touch. While the
 opponent is in the air the clicks go higher. F8 switches to the soft hum
 (higher as they come closer, wobbling while they are in the air), then to no
-distance cue at all, then back to the clicks. Ctrl+F8 sets its volume. It
+distance cue at all, then back to the clicks. The settings menu also has three
+recorded ticks from TBlaze's MKX Access: tick and tone, sonar blip and
+woodblock; they speed up and go higher the same way. Distance cue position in
+the menu keeps it always in the middle instead of on the opponent's side.
+Ctrl+F8 sets its volume. It
 stops while the game is paused or a port window is open. In tag matches it
 follows the fighters who are tagged in, on both sides: after a tag the new
 fighter is heard running in from the edge.
@@ -257,16 +265,34 @@ Health tones: two falling notes, in the middle, when you drop below half and
 below a quarter of your health. Two rising notes, from the opponent's side,
 when they do. F6 tells you both health values in percent; in a tag match it
 also gives each partner waiting outside. Shift+F8 (or the
-settings menu) adds a warning at 75 percent, or turns the tones off.
+settings menu) adds a warning at 75 percent, or turns the tones off. Health
+tones for, in the menu: both fighters, only you, or only your opponent.
 
 X-ray ready: when a super meter fills all three bars, three quick rising notes play:
 yours bright, in the middle; the opponent's lower, from their side. F6 says
-how many bars each fighter has. The settings menu turns the sounds off.
+how many bars each fighter has. The settings menu plays them for both
+fighters, only yours, only your opponent's, or turns them off.
+
+Enhanced moves: when a fighter spends one bar of meter on an enhanced special
+move, a short sound plays from where that fighter is on screen. Breakers (two
+bars) and X-rays (three) don't play it. Yours and your opponent's each have a
+volume in the settings menu, 4 steps and off.
+
+Ducking: a low sound when a fighter ducks and a higher one when they stand
+up again, from where that fighter is on screen. Ducking while blocking counts
+as ducking; jumps, attacks and being hit don't make the sound, and a crouching
+attack that ends back in the duck stays quiet. In the settings menu: volume
+(4 steps, off), sound pack (Woodblock or MK1), for both fighters, only you or
+only your opponent, and the order (low when ducking, or the other way round).
+The idea and the sounds come from TBlaze's MKX Access.
 
 Combo readout: when a combo ends, the mod says how many hits and how much
 damage, "3 hits, 14 percent", or just the damage for a single hit. A combo on
-you is "Took 3 hits, 14 percent". It is on in Practice and off in other fights
-at first; the settings menu turns it on everywhere or off.
+you is "Took 3 hits, 14 percent". A throw is "throw, 12 percent". In Practice
+your own hits also say their heights: "3 hits, 14 percent, high, mid, mid",
+or "mid, 7 percent" for one hit. It is on in Practice and off in other fights
+at first; the settings menu turns it on everywhere or off. Combo damage
+numbers off in the menu leaves out the percent: "3 hits, high, mid, mid".
 
 Attack height sounds: every time an attack lands or is blocked, a short
 wooden knock tells you its height. Low is a low note, mid a middle note,
@@ -275,7 +301,13 @@ clear, bright knock means the attack landed; a dull, muffled one means it
 was blocked. Your attacks come from the opponent's side, theirs on you
 from the middle. Throws and unblockable attacks have no knock. Ctrl+Alt+F8
 plays all of them with their names; Alt+F8 sets the volume (4 steps) and
-then turns them off.
+then turns them off. Attack height sound pack, in the settings menu, swaps
+the wooden knocks for TBlaze's packs from MKX Access: MK1, Drum kit (kick,
+tom, stick click, cymbal) or Notes (C, D, E, G from low to overhead). With a
+pack, a blocked attack plays the same sound, quieter. Each pack is a folder in
+MK9Access\sounds\Hit sounds with high.wav, mid.wav, low.wav and overhead.wav;
+add your own folder and it shows up in the menu after a restart. Ducking packs
+work the same way in MK9Access\sounds\Ducking sounds (duck.wav, rise.wav).
 
 Blocking by height, as the game does it: stand and block for highs, mids
 and overheads; crouch and block for lows and mids. A high attack passes
@@ -336,7 +368,10 @@ or on block), and the mod adds its recovery: the frames from the end of the
 attack's active part (or from the moment it touched) until you can act again.
 F10 reads the last one, for example "Startup 12. On block minus 3. Recovery
 13." A whiff says "Whiffed" at the end. Shift+F10 makes the mod read it after
-every attack, also during the fight. (If the mod could not measure an attack
+every attack, also during the fight; pressed again, only the advantage is
+read ("On block minus 3", nothing for a whiff); a third press goes back to F10
+only. The settings menu has the same three choices. After a combo, the combo
+readout comes first and the frame data right after it. (If the mod could not measure an attack
 the same way as the port, you hear the port's total frames instead.)
 
 Recording the opponent (port feature): F5 starts recording. While it records,
@@ -527,6 +562,12 @@ time you close the game. If an update really cannot be installed, the mod
 says why at the next start (for example a security program blocked a file)
 and tries again when you close the game.
 
+Updates, in the settings menu (F4): "install when the game closes" (the way
+described above, at first), "check and tell me" (you only hear "update X is
+available"; nothing is downloaded), or "off" (no checks at all). To install
+an update you were told about, set it back to "install when the game closes"
+and start the game again.
+
 
 10. KNOWN LIMITS
 
@@ -551,6 +592,8 @@ MK9 Access by BlindChallengerX.
 MK9 by Lauta: https://github.com/machinebreak/mk9-lauta (GPL).
 Speech: Prism (MPL 2.0). Hooks: MinHook (BSD 2-Clause).
 Krypt footsteps: Kenney (CC0).
-Wall sound: TBlaze, from MKX Access (https://github.com/ItsTBlaze/MKX-accessibility, MIT).
+Wall sound, enhanced move sound, the tick and tone, sonar blip and woodblock distance ticks, and
+the hit and ducking sound packs (MK1, Drum kit, Notes, Woodblock): TBlaze, from MKX Access
+(https://github.com/ItsTBlaze/MKX-accessibility, MIT).
 Fatality and Story Mode descriptions voiced with Kokoro.
 The licenses are in the licenses folder.

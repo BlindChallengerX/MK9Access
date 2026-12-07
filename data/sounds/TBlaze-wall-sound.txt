@@ -1,1 +1,6 @@
-wall_loop.wav: made by TBlaze for MKX Access (https://github.com/ItsTBlaze/MKX-accessibility), MIT License, Copyright (c) 2026 ItsTBlaze. Used in MK9 Access for the wall sounds.
+Sounds made by TBlaze for MKX Access (https://github.com/ItsTBlaze/MKX-accessibility), MIT License, Copyright (c) 2026 ItsTBlaze:
+  wall_loop.wav             wall sounds
+  enhanced.wav              enhanced move sound
+  proximity.wav, proximity_blip.wav, proximity_wood.wav   distance cue: tick and tone, sonar blip, woodblock
+  Hit sounds\MK1, Hit sounds\Drum kit, Hit sounds\Notes   attack height sound packs
+  Ducking sounds\Woodblock, Ducking sounds\MK1            ducking sound packs

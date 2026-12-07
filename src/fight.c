@@ -64,8 +64,33 @@ static int me_slot(void) {
     return slot;
 }
 
-enum { CUE_OFF, CUE_CLICKS, CUE_HUM, CUE_N };
+/* The distance cue: off, the built-in wooden clicks, the hum, or one of TBlaze's recorded ticks from MKX Access 1.1
+ * (proximity.wav "tick and tone", proximity_blip.wav, proximity_wood.wav; MIT), played by the same sample-accurate
+ * clicker at the same rates. Its position (2026-12-07, as MKX's "Proximity sound position"): follows the opponent
+ * (default) or always in the middle. */
+enum { CUE_OFF, CUE_CLICKS, CUE_HUM, CUE_TICK, CUE_BLIP, CUE_WOOD, CUE_N };
+static const char *k_cue_key[CUE_N] = { "off", "clicks", "hum", "tick", "blip", "woodblock" };
+static const char *k_cue_name[CUE_N] = { "off", "clicks", "hum", "tick and tone", "sonar blip", "woodblock" };
+static const wchar_t *k_cue_file[CUE_N] = { NULL, NULL, NULL, L"proximity.wav", L"proximity_blip.wav", L"proximity_wood.wav" };
+static int s_cue_snd[CUE_N] = { -2, -2, -2, -2, -2, -2 };
+static int s_cue_center;
 static int s_cue = CUE_CLICKS, s_hp_tones = 1, s_vol = 2, s_fight_speech = 0;   /* health tones: 0 off, 1 at 50/25 %, 2 also 75 % */
+/* who the health tones are for, X-ray ready sounds (2026-12-07, MKX Access 1.1 has one volume per fighter):
+ * 0 both fighters, 1 me only, 2 the opponent only */
+static int s_hp_who;
+static const char *k_who[3] = { "me and my opponent", "me only", "my opponent only" };
+/* Enhanced move sound (MKX Access 1.1): a fighter spent one bar of meter at once. TBlaze's enhanced.wav, from where
+ * that fighter is on screen; a volume each, 0 off, 1-4. */
+static int s_enh[2] = { 2, 2 };
+static int s_enh_snd = -2;
+/* Ducking sounds (MKX Access 1.1): a sound when a fighter goes down into a duck and another as they stand up again,
+ * from where that fighter is on screen. Packs are folders in MK9Access\sounds\Ducking sounds (duck.wav, rise.wav);
+ * for both fighters / me / the opponent; order normal (low down, high up) or swapped; 0 off, 1-4. */
+static int s_duck = 2, s_duck_who, s_duck_inv;
+/* combo readout: the damage numbers (MKX's F10); off = hit counts and levels only */
+static int s_combo_dmg = 1;
+static int s_menu_snd = 1;                /* the accessibility menu's own tones */
+static int s_updates;                     /* 0 install when the game closes, 1 check and tell me, 2 off */
 /* Combo readout (2026-11-27, from TBlaze's MKX Access): "3 hits, 14 percent" when a combo ends; 0 off, 1 in Practice
  * (default: speech only as a learning aid), 2 in every fight. Overall volume of the mod's sounds 0-100 (0 off). */
 enum { COMBO_OFF, COMBO_PRACTICE, COMBO_ALL, COMBO_N };
@@ -75,7 +100,7 @@ static int s_combo = COMBO_PRACTICE, s_master = 100;
  * GAMEINFO + p * PSTRIDE + 0xE1C; bars at 1/3, 2/3 and 1 (seen 2026-11-27: 0.333 with one bar, 1.0 with the X-ray
  * icon lit). A sound when it fills: mine bright in the middle, the opponent's lower from their side. */
 #define P_METER 0xE1Cu
-static int s_xray_snd = 1;
+static int s_xray_snd = 1;               /* 0 off, 1 both fighters, 2 mine only, 3 the opponent's only */
 /* character select: a fighter's look is read on F6, and (1, default) also after resting on them (menu.c) */
 static int s_fdesc = 1;
 static int s_xr_ready[2] = { -1, -1 };     /* by side: 0 me, 1 the opponent; -1 not known yet (no sound) */
@@ -98,10 +123,64 @@ static volatile int s_hold;             /* a challenge result menu is up (fight_
 static volatile int s_over;             /* the round was won ("WINS!" banner): speech is free until the next round */
 static int s_air;                       /* opponent airborne, with hysteresis */
 
+/* ---------- sound packs (as MKX Access 1.1) ----------
+ * A pack is a folder in MK9Access\sounds\<kind>\ holding the kind's files; its folder name is what the menu says.
+ * Attack heights: high, mid, low, overhead (.wav); the first choice is the mod's own wooden knocks (height_*.wav, with
+ * their own muffled blocked sounds); a pack's blocked hit is its hit sound, quieter. Ducking: duck, rise. TBlaze's
+ * packs come with the mod (MK1, Drum kit, Notes; Woodblock, MK1). Saved by name; a player can add their own. */
+#define MAXPACK 16
+typedef struct {
+    const wchar_t *folder; const wchar_t *files[4]; int nfiles; int builtin;   /* builtin: index 0 is the mod's own */
+    char name[MAXPACK][64]; wchar_t wname[MAXPACK][64]; int n, listed, cur; char want[64];
+    int snd[MAXPACK][4];
+} Pack;
+static Pack s_pk_hit = { L"Hit sounds", { L"high", L"mid", L"low", L"overhead" }, 4, 1 };
+static Pack s_pk_duck = { L"Ducking sounds", { L"duck", L"rise" }, 2, 0, .want = "Woodblock" };
+static void pack_list(Pack *pk) {
+    if (pk->listed) return;
+    pk->listed = 1;
+    if (pk->builtin) { snprintf(pk->name[0], 64, "Wooden knocks"); pk->n = 1; }
+    wchar_t pat[MAX_PATH]; swprintf(pat, MAX_PATH, L"%lssounds\\%ls\\*", g_mod_dir, pk->folder);
+    WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW(pat, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == L'.' || pk->n >= MAXPACK) continue;
+            if (wcslen(fd.cFileName) >= 64) continue;
+            wcscpy(pk->wname[pk->n], fd.cFileName);
+            WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, pk->name[pk->n], 64, NULL, NULL);
+            pk->n++;
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    for (int i = 0; i < MAXPACK; i++) for (int k = 0; k < 4; k++) pk->snd[i][k] = -2;
+    pk->cur = 0;
+    for (int i = 0; i < pk->n; i++) if (!_stricmp(pk->name[i], pk->want)) pk->cur = i;
+    log_line("fight: %d %ls packs, using %s", pk->n, pk->folder, pk->n ? pk->name[pk->cur] : "none");
+}
+/* the sound id of file k in the pack in use; -1 missing (or the built-in pack) */
+static int pack_snd(Pack *pk, int k) {
+    pack_list(pk);
+    int i = pk->cur;
+    if (i < 0 || i >= pk->n || (pk->builtin && i == 0) || k >= pk->nfiles) return -1;
+    if (pk->snd[i][k] == -2) {
+        wchar_t f[MAX_PATH]; swprintf(f, MAX_PATH, L"%ls\\%ls\\%ls.wav", pk->folder, pk->wname[i], pk->files[k]);
+        pk->snd[i][k] = sfx_load(f);
+    }
+    return pk->snd[i][k];
+}
+static const char *pack_name(Pack *pk) { pack_list(pk); return pk->n ? pk->name[pk->cur] : "none"; }
+static int pack_step(Pack *pk, int d) {
+    pack_list(pk);
+    if (pk->n < 2) return 0;
+    pk->cur = (pk->cur + pk->n + d) % pk->n;
+    snprintf(pk->want, sizeof pk->want, "%s", pk->name[pk->cur]);
+    return 1;
+}
+
 /* MK9Access\settings.txt: "distance_cue=clicks" etc. The updater overlays the zip, which has no settings file. */
 static void settings_path(wchar_t *p) { swprintf(p, MAX_PATH, L"%lssettings.txt", g_mod_dir); }
 static void settings_save(void) {
-    static const char *cue[CUE_N] = { "off", "clicks", "hum" };
+    const char *const *cue = k_cue_key;
     wchar_t p[MAX_PATH]; settings_path(p);
     FILE *f = _wfopen(p, L"w");
     if (!f) { log_line("fight: settings not saved"); return; }
@@ -110,6 +189,10 @@ static void settings_save(void) {
             "descriptions=%s\ndescription_volume=%d\ncombo_readout=%d\nvolume=%d\nframe_data_auto=%d\nxray_sounds=%d\n"
             "fighter_descriptions=%d\nwall_sounds=%d\n", cue[s_cue], s_vol + 1, s_hp_tones, s_fight_speech, s_hvol, desc[s_desc],
             s_dvol, s_combo, s_master, im_fd_auto(), s_xray_snd, s_fdesc, s_wall);
+    fprintf(f, "distance_position=%s\nhealth_tones_for=%d\nenhanced_mine=%d\nenhanced_opponent=%d\nhit_sound_pack=%s\n"
+            "ducking_sounds=%d\nducking_sound_pack=%s\nducking_for=%d\nducking_swapped=%d\ncombo_damage=%d\n"
+            "menu_sounds=%d\nupdates=%d\n", s_cue_center ? "center" : "follow", s_hp_who, s_enh[0], s_enh[1],
+            pack_name(&s_pk_hit), s_duck, pack_name(&s_pk_duck), s_duck_who, s_duck_inv, s_combo_dmg, s_menu_snd, s_updates);
     fclose(f);
 }
 static void master_apply(void) { g_master = 1.2f * (float)s_master / 100.0f; }
@@ -120,16 +203,28 @@ static void settings_load(void) {
     wchar_t p[MAX_PATH]; settings_path(p);
     FILE *f = _wfopen(p, L"r");
     if (!f) return;
-    char line[128], v[64];
+    char line[160], v[64];
     int n;
     while (fgets(line, sizeof line, f)) {
-        if (sscanf(line, "distance_cue=%63s", v) == 1) s_cue = !strcmp(v, "off") ? CUE_OFF : !strcmp(v, "hum") ? CUE_HUM : CUE_CLICKS;
+        if (sscanf(line, "distance_cue=%63s", v) == 1) { s_cue = CUE_CLICKS; for (int c = 0; c < CUE_N; c++) if (!strcmp(v, k_cue_key[c])) s_cue = c; }
+        else if (sscanf(line, "distance_position=%63s", v) == 1) s_cue_center = !strcmp(v, "center");
+        else if (sscanf(line, "health_tones_for=%d", &n) == 1 && n >= 0 && n <= 2) s_hp_who = n;
+        else if (sscanf(line, "enhanced_mine=%d", &n) == 1 && n >= 0 && n <= 4) s_enh[0] = n;
+        else if (sscanf(line, "enhanced_opponent=%d", &n) == 1 && n >= 0 && n <= 4) s_enh[1] = n;
+        else if (!strncmp(line, "hit_sound_pack=", 15)) { snprintf(s_pk_hit.want, 64, "%.63s", line + 15); s_pk_hit.want[strcspn(s_pk_hit.want, "\r\n")] = 0; }
+        else if (!strncmp(line, "ducking_sound_pack=", 19)) { snprintf(s_pk_duck.want, 64, "%.63s", line + 19); s_pk_duck.want[strcspn(s_pk_duck.want, "\r\n")] = 0; }
+        else if (sscanf(line, "ducking_sounds=%d", &n) == 1 && n >= 0 && n <= 4) s_duck = n;
+        else if (sscanf(line, "ducking_for=%d", &n) == 1 && n >= 0 && n <= 2) s_duck_who = n;
+        else if (sscanf(line, "ducking_swapped=%d", &n) == 1) s_duck_inv = n != 0;
+        else if (sscanf(line, "combo_damage=%d", &n) == 1) s_combo_dmg = n != 0;
+        else if (sscanf(line, "menu_sounds=%d", &n) == 1) s_menu_snd = n != 0;
+        else if (sscanf(line, "updates=%d", &n) == 1 && n >= 0 && n <= 2) s_updates = n;
         else if (sscanf(line, "distance_volume=%d", &n) == 1 && n >= 1 && n <= 4) s_vol = n - 1;
         else if (sscanf(line, "health_tones=%d", &n) == 1) s_hp_tones = n < 0 ? 0 : n > 2 ? 2 : n;
         else if (sscanf(line, "combo_readout=%d", &n) == 1 && n >= 0 && n < COMBO_N) s_combo = n;
-        else if (sscanf(line, "volume=%d", &n) == 1 && n >= 0 && n <= 100) s_master = n / 10 * 10;
-        else if (sscanf(line, "frame_data_auto=%d", &n) == 1) im_fd_auto_set(n != 0);
-        else if (sscanf(line, "xray_sounds=%d", &n) == 1) s_xray_snd = n != 0;
+        else if (sscanf(line, "volume=%d", &n) == 1 && n >= 0 && n <= 200) s_master = n / 10 * 10;
+        else if (sscanf(line, "frame_data_auto=%d", &n) == 1) im_fd_auto_set(n);
+        else if (sscanf(line, "xray_sounds=%d", &n) == 1) s_xray_snd = n < 0 || n > 3 ? 1 : n;
         else if (sscanf(line, "fighter_descriptions=%d", &n) == 1) s_fdesc = n != 0;
         else if (sscanf(line, "fight_speech=%d", &n) == 1) s_fight_speech = n != 0;
         else if (sscanf(line, "height_sounds=%d", &n) == 1 && n >= 0 && n <= 4) s_hvol = n;
@@ -146,6 +241,8 @@ static void settings_load(void) {
 }
 
 int desc_mode(void) { settings_load(); return s_desc; }
+int menu_sounds_on(void) { settings_load(); return s_menu_snd; }
+int updates_mode(void) { settings_load(); return s_updates; }
 float desc_gain(void) { settings_load(); return k_dgain[s_dvol]; }
 
 /* Alt+F12: descriptions by the recorded voice, the screen reader, or off. Alt+Shift+F12: the voice's volume. */
@@ -300,6 +397,7 @@ static void hp_tones(int p, float before, float after, float pan) {
     /* 75 % only when chosen (MKX Access warns at 75, 50 and 25); mine fall lower and theirs climb higher as health goes */
     static const float marks[3] = { 0.5f, 0.25f, 0.75f };
     static const float mine_f[3] = { 392, 294, 494 }, theirs_f[3] = { 587, 784, 440 };
+    if ((s_hp_who == 1 && p) || (s_hp_who == 2 && !p)) return;
     for (int m = 0; m < (s_hp_tones == 2 ? 3 : 2); m++) {
         if (!(before > marks[m] && after <= marks[m])) continue;
         if (p == 0) {     /* mine: falling, low, centred */
@@ -356,6 +454,8 @@ static void height_load(void) {
 }
 
 static void height_play(int h, int blocked, float delay, float pan, float gain) {
+    int id = pack_snd(&s_pk_hit, h);
+    if (id >= 0) { sfx_play(id, delay, gain * (blocked ? 0.22f : 0.45f), pan, 1.0f); return; }   /* a pack: blocked = quieter; packs are 5-8 dB over the knocks */
     height_load();
     sfx_play(s_hsnd[h][blocked], delay, gain, pan, 1.0f);
 }
@@ -370,13 +470,14 @@ static DWORD s_hcue_at[2];
 static int kind_of(uint32_t obj) { return (int)(g32(obj + O_ACTION) >> 8 & 0xFF); }
 
 /* attacker 0 = me, 1 = the opponent; pan = the opponent's side. Returns 1 when the attack was blocked. */
-static int height_contact(int attacker, uint32_t touched, float pan) {
+static int height_contact(int attacker, uint32_t touched, float pan, int *what) {
     int k1 = kind_of(touched);
     Sleep(4);
     int k = kind_of(touched);
     if (k != k1) { Sleep(6); k = kind_of(touched); }
     uint32_t level = g32(touched + O_HITLVL);
     int h = height_of(level), blocked = k == 0x0A || k == 0x09 || k == 0x4F;
+    *what = h >= 0 ? h : (level >> 1) == 3 ? H_N : -1;          /* H_N: a throw */
     static const char *hn[H_N] = { "high", "mid", "low", "overhead" };
     log_line("fight: %s %s %s (level %u, kind %02x)", attacker ? "opponent" : "me", h < 0 ? "no height" : hn[h],
              blocked ? "blocked" : "landed", level, k);
@@ -395,7 +496,7 @@ static int height_contact(int attacker, uint32_t touched, float pan) {
  * free - measured on the Practice dummy 2026-11-27) adds to the combo; the damage is the drop in their health since
  * just before the first hit. Said when they are free again: "3 hits, 14 percent", a single hit "4 percent"; the
  * opponent's on me "Took 3 hits, 14 percent". */
-typedef struct { int n; float hp0; int free_polls; DWORD hit_t; } Combo;
+typedef struct { int n; float hp0; int free_polls; DWORD hit_t; int lv[16]; } Combo;
 static Combo s_cb[2];                    /* by attacker: 0 me, 1 the opponent */
 static int reeling(int kind) { return kind >= 0x40 && kind < 0x60 && kind != 0x4F; }
 
@@ -403,9 +504,10 @@ static int combo_wanted(void) {
     return s_combo == COMBO_ALL || (s_combo == COMBO_PRACTICE && im_practice_on());
 }
 
-static void combo_hit(int a, float victim_hp_before) {
+static void combo_hit(int a, float victim_hp_before, int what) {
     Combo *c = &s_cb[a];
     if (!c->n) c->hp0 = victim_hp_before;
+    if (c->n < 16) c->lv[c->n] = what;
     c->n++; c->free_polls = 0; c->hit_t = GetTickCount();
 }
 
@@ -417,11 +519,23 @@ static void combo_poll(const uint32_t obj[2], const float hp[2]) {
         /* free for two polls in a row (~30 ms), and not in the instant of the hit itself: over */
         if (++c->free_polls < 2 || GetTickCount() - c->hit_t < 150) continue;
         int pct = (int)floorf((c->hp0 - hp[1 - a]) * 100.0f + 0.001f);   /* rounded down, as the game's counter */
-        char msg[96];
-        if (c->n >= 2) snprintf(msg, sizeof msg, a ? "Took %d hits, %d percent" : "%d hits, %d percent", c->n, pct);
-        else snprintf(msg, sizeof msg, a ? "Took %d percent" : "%d percent", pct);
-        log_line("fight: combo %s%s", msg, combo_wanted() ? "" : " (readout off)");
-        if (combo_wanted() && pct > 0) { int was = speech_force(1); speak_utf8(msg, 1); speech_force(was); }
+        /* As MKX Access 1.1: in Practice my own hits name their levels ("3 hits, 14 percent, high, mid, mid", one hit
+         * "mid, 7 percent"); a throw says so ("throw, 12 percent"); damage numbers can be turned off. */
+        static const char *lvn[H_N + 1] = { "high", "mid", "low", "overhead", "throw" };
+        /* a throw's grab and slams count as several contacts (Scorpion's: 3 throw + 2 overhead): one throw */
+        int levels = !a && im_practice_on(), throw1 = c->lv[0] == H_N;
+        char msg[320], dmg[32] = "";
+        if (s_combo_dmg) snprintf(dmg, sizeof dmg, "%d percent", pct);
+        if (throw1) snprintf(msg, sizeof msg, "%sthrow%s%s", a ? "Took a " : "", dmg[0] ? ", " : "", dmg);
+        else if (c->n >= 2) snprintf(msg, sizeof msg, "%s%d hits%s%s", a ? "Took " : "", c->n, dmg[0] ? ", " : "", dmg);
+        else if (levels && c->lv[0] >= 0) snprintf(msg, sizeof msg, "%s%s%s", lvn[c->lv[0]], dmg[0] ? ", " : "", dmg);
+        else snprintf(msg, sizeof msg, "%s%s", a && dmg[0] ? "Took " : "", dmg);
+        if (levels && c->n >= 2 && !throw1)
+            for (int i = 0; i < c->n && i < 16; i++)
+                if (c->lv[i] >= 0) { strncat(msg, ", ", sizeof msg - strlen(msg) - 1); strncat(msg, lvn[c->lv[i]], sizeof msg - strlen(msg) - 1); }
+        log_line("fight: combo %s (%d percent)%s", msg, pct, combo_wanted() ? "" : " (readout off)");
+        /* queued, not interrupting: in Practice the frame data line comes within a few ms and must not cut it off */
+        if (combo_wanted() && pct > 0 && msg[0]) { int was = speech_force(1); speak_utf8(msg, 0); speech_force(was); }
         c->n = 0;
     }
 }
@@ -487,7 +601,7 @@ static void xray_poll(int ms, float pan) {
         if (s_xr_ready[p] < 0) s_xr_ready[p] = ready;            /* full when first seen (Practice): no sound */
         else if (ready && !s_xr_ready[p]) {
             s_xr_ready[p] = 1;
-            if (s_xray_snd) xray_sound(p, pan);
+            if (s_xray_snd == 1 || s_xray_snd == 2 + p) xray_sound(p, pan);
             log_line("fight: %s X-ray ready", p ? "opponent's" : "my");
         } else if (!ready && m < 0.98f) s_xr_ready[p] = 0;          /* used (or spent on a breaker): tell again */
     }
@@ -539,6 +653,85 @@ static void wall_cue(const Fighter *me, const Fighter *op) {
     loop_set(s_wall_snd, v * k_wgain[s_wall], pan);
 }
 
+/* the clicker's recorded tick for the cue in use (-1: the built-in wooden one) */
+static void cue_sample(void) {
+    static int last = -3;
+    int id = -1;
+    if (k_cue_file[s_cue]) {
+        if (s_cue_snd[s_cue] == -2) s_cue_snd[s_cue] = sfx_load(k_cue_file[s_cue]);
+        id = s_cue_snd[s_cue];
+    }
+    if (id != last) { click_sample(id); last = id; }
+}
+
+/* Where a fighter is on screen, -0.9 left .. 0.9 right (TBlaze's screen_pan): the camera follows the middle of the two
+ * fighters, stopping at the stage's ends, and shows about 330 to each side (MK9 keeps them at most 600 apart). */
+static float screen_pan(float x, float ax, float bx) {
+    const float HALF = 330.0f;
+    float mid = (ax + bx) / 2, lx = gf(WALL_L), rx = gf(WALL_R);
+    if (isfinite(lx) && isfinite(rx) && rx - lx > 2 * HALF && rx - lx < 20000) mid = clampf(mid, lx + HALF, rx - HALF);
+    return 0.9f * clampf((x - mid) / HALF, -1, 1);
+}
+
+/* ---------- enhanced moves ----------
+ * MK9's meter (P_METER, 0-1, 3 bars) drops by a bar for an enhanced special, two for a breaker, three for an X-ray. A
+ * drop is summed while it lasts (a poll or two) and judged when it stops: about a third = an enhanced move. */
+/* levels (measured 2026-12-07 with audiorec): ducks under the knocks, the enhanced sound a little over them */
+#define DUCK_G 0.6f
+#define ENH_G 0.9f
+static float s_mlast[2] = { -1, -1 }, s_mtop[2];
+static int s_mfall[2];
+static void enh_play(float pan, float gain) {
+    if (s_enh_snd == -2) s_enh_snd = sfx_load(L"enhanced.wav");
+    sfx_play(s_enh_snd, 0, gain, pan, 1.0f);
+}
+static void enhanced_poll(int ms, const float pans[2]) {
+    for (int p = 0; p < 2; p++) {
+        float m = meter_of(p ? 1 - ms : ms);
+        if (!isfinite(m) || m < -0.01f || m > 1.5f) { s_mlast[p] = -1; continue; }
+        if (s_mlast[p] < 0) { s_mlast[p] = m; s_mfall[p] = 0; continue; }
+        if (m < s_mlast[p] - 0.002f) { if (!s_mfall[p]) { s_mfall[p] = 1; s_mtop[p] = s_mlast[p]; } }
+        else if (s_mfall[p]) {
+            float drop = s_mtop[p] - s_mlast[p];
+            s_mfall[p] = 0;
+            if (drop > 0.25f && drop < 0.45f) {
+                log_line("fight: %s enhanced move (meter %.2f -> %.2f)", p ? "opponent" : "my", s_mtop[p], s_mlast[p]);
+                if (s_enh[p]) enh_play(pans[p], k_wgain[s_enh[p]] * ENH_G);
+            } else log_line("fight: %s meter spent %.2f", p ? "opponent" : "my", drop);
+        }
+        s_mlast[p] = m;
+    }
+}
+
+/* ---------- ducking ----------
+ * A fighter's action kind (O_ACTION bits 8-15, mk9-lauta fight_state.h): 0x00 standing, 0x01 crouching, 0x0A blocking
+ * standing, 0x09 blocking crouched; anything else (walking, jumping, attacks, being hit) is neither, and waits. A
+ * change has to hold for two polls; a crouching attack that goes back into the duck makes no sound (as MKX). */
+static int s_dk_was[2] = { -1, -1 }, s_dk_seen[2] = { -1, -1 }, s_dk_n[2];
+static int duck_state(const Fighter *f) {
+    if (f->z > 5) return 2;
+    int k = kind_of(f->obj);
+    return k == 0x01 || k == 0x09 ? 1 : k == 0x00 || k == 0x0A ? 0 : 2;
+}
+static void duck_play(int down, float pan, float gain) {
+    int id = pack_snd(&s_pk_duck, down ^ s_duck_inv ? 0 : 1);
+    sfx_play(id, 0, gain, pan, 1.0f);
+}
+static void duck_poll(const Fighter *f[2], const float pans[2]) {
+    for (int p = 0; p < 2; p++) {
+        int st = duck_state(f[p]);
+        if (st != s_dk_seen[p]) { s_dk_seen[p] = st; s_dk_n[p] = 1; continue; }
+        if (++s_dk_n[p] < 2 || st == 2 || st == s_dk_was[p]) continue;
+        int first = s_dk_was[p] < 0;
+        s_dk_was[p] = st;
+        if (first || !s_duck) continue;                    /* the start of a fight: just learn it */
+        if ((s_duck_who == 1 && p) || (s_duck_who == 2 && !p)) continue;
+        duck_play(st == 1, pans[p], k_wgain[s_duck] * DUCK_G);
+        log_line("fight: %s %s sound (pan %.2f)", p ? "opponent" : "my", st == 1 ? "duck" : "rise", pans[p]);
+    }
+}
+static void duck_reset(void) { s_dk_was[0] = s_dk_was[1] = s_dk_seen[0] = s_dk_seen[1] = -1; }
+
 void fight_poll(void) {
     Fighter me, op;
     /* the hum carries on through Finish Him (state 11) until the fatality starts: range matters there */
@@ -559,6 +752,8 @@ void fight_poll(void) {
         s_over = 0;
         s_cb[0].n = s_cb[1].n = 0;
         s_xr_ready[0] = s_xr_ready[1] = -1;
+        s_mlast[0] = s_mlast[1] = -1;
+        duck_reset();
         if (s_end) log_line("fight: ending over");
         s_end = 0;
         return;
@@ -593,23 +788,28 @@ void fight_poll(void) {
     if (g32(PAUSED) || im_menu_on() || a11y_menu_open()) {
         if (GetTickCount() >= s_preview_until) cues_off();
         s_dealt_ok[0] = s_dealt_ok[1] = 0;
+        s_mlast[0] = s_mlast[1] = -1;
+        duck_reset();
         return;
     }
     float dx = op.x - me.x, d = fabsf(dx);
     float k = clampf((D_FAR - d) / (D_FAR - D_NEAR), 0, 1);
     /* full side as soon as they are apart (contact is 89): the side matters most up close, for cross-ups */
     float pan = 0.8f * clampf(dx / 60.0f, -1, 1);
+    float cpan = s_cue_center ? 0 : pan;           /* the distance cue's own position */
+    float spans[2] = { screen_pan(me.x, me.x, op.x), screen_pan(op.x, me.x, op.x) };
     if (op.z > 40) s_air = 1; else if (op.z < 25) s_air = 0;
     float vol = k_vol[s_vol];
     if (s_cue == CUE_HUM) {
-        hum_set(0, 110.0f * powf(3.0f, k), (0.035f + 0.065f * k) * vol, pan, W_SOFT);
+        hum_set(0, 110.0f * powf(3.0f, k), (0.035f + 0.065f * k) * vol, cpan, W_SOFT);
         hum_trem(0, s_air ? 0.6f : 0);
     } else { hum_set(0, 110, 0, 0, W_SOFT); hum_trem(0, 0); }
-    if (s_cue == CUE_CLICKS) {
+    if (s_cue == CUE_CLICKS || k_cue_file[s_cue]) {
         /* 450 ms between ticks far away down to 85 ms touching: equal steps in ratio, so each step closer is
          * heard as the same speed-up; level rises a little with it */
+        cue_sample();
         float interval = 0.450f * powf(0.085f / 0.450f, k);
-        click_set(1.0f / interval, (0.075f + 0.035f * k) * vol, pan, s_air ? 935.0f : 700.0f);
+        click_set(1.0f / interval, (0.075f + 0.035f * k) * vol, cpan, s_air ? 935.0f : 700.0f);
     } else click_set(0, 0, 0, 700);
     wall_cue(&me, &op);
     light_poll(me.x, op.x, vol);          /* Challenge Tower "Ancestral Light" only (towerlight.c) */
@@ -622,11 +822,14 @@ void fight_poll(void) {
         /* it rises at every contact; a new round starts it again from 0 (no sound) */
         int contact = s_dealt_ok[a] && dealt > s_dealt[a] + 0.00001f;
         s_dealt[a] = dealt; s_dealt_ok[a] = 1;
-        if (contact && !height_contact(a, obj[1 - a], pan)) combo_hit(a, s_hp[1 - a] >= 0 ? s_hp[1 - a] : (a ? me.hp : op.hp));
+        int what = -1;
+        if (contact && !height_contact(a, obj[1 - a], pan, &what)) combo_hit(a, s_hp[1 - a] >= 0 ? s_hp[1 - a] : (a ? me.hp : op.hp), what);
     }
     float hp[2] = { me.hp, op.hp };
     combo_poll(obj, hp);
     xray_poll(ms, pan);
+    enhanced_poll(ms, spans);
+    { const Fighter *fs[2] = { &me, &op }; duck_poll(fs, spans); }
     for (int p = 0; p < 2; p++) {
         /* a new round refills health: start counting again without tones */
         if (s_hp[p] >= 0 && hp[p] < s_hp[p]) hp_tones(p, s_hp[p], hp[p], pan);
@@ -683,8 +886,8 @@ void fight_key(int vk, int shift, int ctrl) {
                                                                      : L"Health tones at 75, 50 and 25 percent", 1);
         } else {
             s_cue = (s_cue + 1) % CUE_N;
-            static const wchar_t *names[CUE_N] = { L"Distance cue off", L"Distance clicks", L"Distance hum" };
-            speak(names[s_cue], 1);
+            if (s_cue == CUE_OFF) speak(L"Distance cue off", 1);
+            else speakf(1, "Distance %s", k_cue_name[s_cue]);
         }
         settings_save();
         break;
@@ -695,7 +898,7 @@ void fight_key(int vk, int shift, int ctrl) {
  * The same settings as the F8 / F12 chords, one value each, saved at once. */
 void fset_value(int id, char *out, size_t cap) {
     settings_load();
-    static const char *cue[CUE_N] = { "off", "clicks", "hum" };
+    const char *const *cue = k_cue_name;
     static const char *hp[3] = { "off", "at 50 and 25 percent", "at 75, 50 and 25 percent" };
     static const char *combo[COMBO_N] = { "off", "in Practice", "in every fight" };
     static const char *desc[DESC_N] = { "recorded voice", "screen reader", "off" };
@@ -703,7 +906,8 @@ void fset_value(int id, char *out, size_t cap) {
     case FS_CUE: snprintf(out, cap, "%s", cue[s_cue]); break;
     case FS_CUE_VOL: snprintf(out, cap, "%d of 4", s_vol + 1); break;
     case FS_HEALTH: snprintf(out, cap, "%s", hp[s_hp_tones]); break;
-    case FS_XRAY: snprintf(out, cap, "%s", s_xray_snd ? "on" : "off"); break;
+    case FS_XRAY: { static const char *x[4] = { "off", "mine and my opponent's", "mine only", "my opponent's only" };
+                    snprintf(out, cap, "%s", x[s_xray_snd]); break; }
     case FS_FDESC: snprintf(out, cap, "%s", s_fdesc ? "on F6 and after resting on a fighter" : "on F6 only"); break;
     case FS_HEIGHT: if (s_hvol) snprintf(out, cap, "%d of 4", s_hvol); else snprintf(out, cap, "off"); break;
     case FS_COMBO: snprintf(out, cap, "%s", combo[s_combo]); break;
@@ -712,6 +916,20 @@ void fset_value(int id, char *out, size_t cap) {
     case FS_DESC_VOL: snprintf(out, cap, "%d of 5", s_dvol); break;
     case FS_VOLUME: if (s_master) snprintf(out, cap, "%d percent", s_master); else snprintf(out, cap, "off"); break;
     case FS_WALL: if (s_wall) snprintf(out, cap, "%d of 4", s_wall); else snprintf(out, cap, "off"); break;
+    case FS_CUE_POS: snprintf(out, cap, "%s", s_cue_center ? "always in the middle" : "follows my opponent"); break;
+    case FS_HP_WHO: snprintf(out, cap, "%s", k_who[s_hp_who]); break;
+    case FS_ENH_ME: case FS_ENH_OP: { int v = s_enh[id == FS_ENH_OP];
+                    if (v) snprintf(out, cap, "%d of 4", v); else snprintf(out, cap, "off"); break; }
+    case FS_HPACK: snprintf(out, cap, "%s", pack_name(&s_pk_hit)); break;
+    case FS_DUCK: if (s_duck) snprintf(out, cap, "%d of 4", s_duck); else snprintf(out, cap, "off"); break;
+    case FS_DPACK: snprintf(out, cap, "%s", pack_name(&s_pk_duck)); break;
+    case FS_DUCK_WHO: snprintf(out, cap, "%s", k_who[s_duck_who]); break;
+    case FS_DUCK_ORDER: snprintf(out, cap, "%s", s_duck_inv ? "high when ducking, low when standing up"
+                                                            : "low when ducking, high when standing up"); break;
+    case FS_COMBO_DMG: snprintf(out, cap, "%s", s_combo_dmg ? "on" : "off"); break;
+    case FS_MENU_SND: snprintf(out, cap, "%s", s_menu_snd ? "on" : "off"); break;
+    case FS_UPDATES: { static const char *u[3] = { "install when the game closes", "check and tell me", "off" };
+                       snprintf(out, cap, "%s", u[s_updates]); break; }
     default: out[0] = 0;
     }
 }
@@ -731,15 +949,27 @@ int fset_step(int id, int d) {
     case FS_CUE: s_cue = (s_cue + CUE_N + d) % CUE_N; break;
     case FS_CUE_VOL: ok = clamp_step(&s_vol, d, 0, 3); break;
     case FS_HEALTH: s_hp_tones = (s_hp_tones + 3 + d) % 3; break;
-    case FS_XRAY: s_xray_snd = !s_xray_snd; break;
+    case FS_XRAY: s_xray_snd = (s_xray_snd + 4 + d) % 4; break;
     case FS_FDESC: s_fdesc = !s_fdesc; break;
     case FS_HEIGHT: ok = clamp_step(&s_hvol, d, 0, 4); break;
     case FS_COMBO: s_combo = (s_combo + COMBO_N + d) % COMBO_N; break;
     case FS_SPEECH: s_fight_speech = !s_fight_speech; break;
     case FS_DESC: s_desc = (s_desc + DESC_N + d) % DESC_N; break;
     case FS_DESC_VOL: ok = clamp_step(&s_dvol, d, 1, 5); break;
-    case FS_VOLUME: ok = clamp_step(&s_master, 10 * d, 0, 100); master_apply(); break;
+    case FS_VOLUME: ok = clamp_step(&s_master, 10 * d, 0, 200); master_apply(); break;
     case FS_WALL: ok = clamp_step(&s_wall, d, 0, 4); if (!s_wall) wall_quiet(); break;
+    case FS_CUE_POS: s_cue_center = !s_cue_center; break;
+    case FS_HP_WHO: s_hp_who = (s_hp_who + 3 + d) % 3; break;
+    case FS_ENH_ME: ok = clamp_step(&s_enh[0], d, 0, 4); break;
+    case FS_ENH_OP: ok = clamp_step(&s_enh[1], d, 0, 4); break;
+    case FS_HPACK: ok = pack_step(&s_pk_hit, d); break;
+    case FS_DUCK: ok = clamp_step(&s_duck, d, 0, 4); break;
+    case FS_DPACK: ok = pack_step(&s_pk_duck, d); break;
+    case FS_DUCK_WHO: s_duck_who = (s_duck_who + 3 + d) % 3; break;
+    case FS_DUCK_ORDER: s_duck_inv = !s_duck_inv; break;
+    case FS_COMBO_DMG: s_combo_dmg = !s_combo_dmg; break;
+    case FS_MENU_SND: s_menu_snd = !s_menu_snd; break;
+    case FS_UPDATES: s_updates = (s_updates + 3 + d) % 3; break;
     default: return 0;
     }
     if (ok) settings_save();
@@ -752,6 +982,7 @@ static DWORD WINAPI preview_off(LPVOID unused) {
     if (GetTickCount() >= s_preview_until) cues_off();
     return 0;
 }
+static DWORD WINAPI duck_up_later(LPVOID unused) { (void)unused; Sleep(450); duck_play(0, 0, k_wgain[s_duck ? s_duck : 2] * DUCK_G); return 0; }
 static DWORD WINAPI clip_off(LPVOID unused) { (void)unused; Sleep(3000); clip_stop(); return 0; }
 static void detach(LPTHREAD_START_ROUTINE fn) { HANDLE t = CreateThread(NULL, 0, fn, NULL, 0, NULL); if (t) CloseHandle(t); }
 
@@ -761,13 +992,36 @@ void fset_preview(int id) {
     settings_load();
     float vol = k_vol[s_vol];
     switch (id) {
-    case FS_CUE: case FS_CUE_VOL:
+    case FS_CUE: case FS_CUE_VOL: case FS_CUE_POS: {
         if (s_cue == CUE_OFF) return;
         s_preview_until = GetTickCount() + 1300;
-        if (s_cue == CUE_HUM) { hum_set(0, 110.0f * powf(3.0f, 0.5f), (0.035f + 0.065f * 0.5f) * vol, 0, W_SOFT); hum_trem(0, 0); }
-        else click_set(1.0f / (0.450f * powf(0.085f / 0.450f, 0.5f)), (0.075f + 0.035f * 0.5f) * vol, 0, 700);
+        float pp = s_cue_center ? 0 : 0.8f;              /* following: as if the opponent stood to the right */
+        if (s_cue == CUE_HUM) { hum_set(0, 110.0f * powf(3.0f, 0.5f), (0.035f + 0.065f * 0.5f) * vol, pp, W_SOFT); hum_trem(0, 0); }
+        else { cue_sample(); click_set(1.0f / (0.450f * powf(0.085f / 0.450f, 0.5f)), (0.075f + 0.035f * 0.5f) * vol, pp, 700); }
         detach(preview_off);
         break;
+    }
+    case FS_HP_WHO:                       /* mine, then the opponent's from the right, as chosen */
+        if (s_hp_who != 2) { tone_at(0, 392, 392, 0.12f, 0.16f, 0, W_SOFT); tone_at(0.15f, 294, 294, 0.16f, 0.16f, 0, W_SOFT); }
+        if (s_hp_who != 1) { float d0 = s_hp_who ? 0 : 0.6f;
+                             tone_at(d0, 587, 587, 0.10f, 0.13f, 0.8f, W_SOFT); tone_at(d0 + 0.13f, 784, 784, 0.12f, 0.13f, 0.8f, W_SOFT); }
+        break;
+    case FS_ENH_ME: case FS_ENH_OP: {
+        int v = s_enh[id == FS_ENH_OP];
+        if (v) enh_play(id == FS_ENH_OP ? 0.8f : -0.4f, k_wgain[v] * ENH_G);
+        break;
+    }
+    case FS_HPACK:                        /* low, mid, high, overhead: the pack's four */
+        if (!s_hvol) return;
+        for (int h = 0, o[4] = { H_LOW, H_MID, H_HIGH, H_OVER }; h < 4; h++) height_play(o[h], 0, 0.45f * h, 0, k_hgain[s_hvol]);
+        break;
+    case FS_DUCK: case FS_DPACK: case FS_DUCK_ORDER: {   /* down, then up */
+        int g = s_duck ? s_duck : 2;
+        if (!s_duck && id == FS_DUCK) return;
+        duck_play(1, 0, k_wgain[g] * DUCK_G);
+        detach(duck_up_later);
+        break;
+    }
     case FS_HEALTH: case FS_VOLUME:
         if (id == FS_HEALTH && !s_hp_tones) return;
         tone_at(0, 392, 392, 0.12f, 0.16f, 0, W_SOFT);

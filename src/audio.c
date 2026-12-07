@@ -41,7 +41,7 @@ typedef struct {
 
 /* Sound effects: short recorded samples (Krypt footsteps, bump) preloaded from MK9Access\sounds\,
  * several at once, each with its own delay, gain, pan and playback rate. */
-#define NSAMPLES 16
+#define NSAMPLES 64
 #define NSFX 12
 typedef struct { float *s; int n; double step; } Sample;
 typedef struct { int on, id; float delay; double pos, step; float gain, pan; } SfxVoice;
@@ -61,8 +61,10 @@ typedef struct {
     double ph;                        /* 0..1 to the next tick */
     float t, f, g, p;                 /* the ringing tick: age, pitch, gain, pan */
     int ringing;
+    int sid;                          /* a recorded tick (click_sample), -1 = the built-in wooden tick */
+    double spos, sstep;               /* where the recorded tick is, and its step (its rate x the pitch ratio) */
 } Clicker;
-static Clicker s_click;
+static Clicker s_click = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0 };
 
 /* One looping sample (the wall hum, wall_loop.wav): its level and pan glide to the targets (about 30 ms), so a
  * changing distance never clicks; it starts again from its beginning when it was silent. */
@@ -149,6 +151,14 @@ void click_set(float rate, float gain, float pan, float pitch) {
     if (s_click.rate <= 0 && rate > 0) s_click.ph = 0.999;   /* starting: tick at once */
     s_click.rate = rate < 0 ? 0 : rate > 30 ? 30 : rate;
     s_click.gain = gain; s_click.pan = pan < -1 ? -1 : pan > 1 ? 1 : pan; s_click.pitch = pitch;
+    LeaveCriticalSection(&s_lock);
+}
+
+/* The distance clicker plays a recorded tick (a sound id from sfx_load) instead of its built-in one; -1 = built-in.
+ * The recorded tick is played higher in the same ratio as the built-in one's pitch (700 Hz = as recorded). */
+void click_sample(int id) {
+    EnterCriticalSection(&s_lock);
+    s_click.sid = id >= 0 && id < s_nsamples ? id : -1;
     LeaveCriticalSection(&s_lock);
 }
 
@@ -316,9 +326,22 @@ static void mix(short *out, int frames) {
         for (int n = 0; n < frames; n++) {
             if (c->rate > 0 && c->gain > 0) {
                 c->ph += c->rate * dt;
-                if (c->ph >= 1.0) { c->ph -= floor(c->ph); c->ringing = 1; c->t = 0; c->f = c->pitch; c->g = c->gain; c->p = c->pan; }
+                if (c->ph >= 1.0) {
+                    c->ph -= floor(c->ph); c->ringing = 1; c->t = 0; c->f = c->pitch; c->g = c->gain; c->p = c->pan;
+                    if (c->sid >= 0) { c->spos = 0; c->sstep = s_samples[c->sid].step * (c->pitch / 700.0f); }
+                }
             }
             if (!c->ringing) continue;
+            if (c->sid >= 0) {               /* a recorded tick: as it is, at the tick's gain (x 1.3: as loud as the built-in one) */
+                const Sample *sm = &s_samples[c->sid];
+                int idx = (int)c->spos;
+                if (idx + 1 >= sm->n) { c->ringing = 0; continue; }
+                float fr = (float)(c->spos - idx);
+                float s = (sm->s[idx] * (1 - fr) + sm->s[idx + 1] * fr) * c->g * 1.3f;
+                buf[2 * n] += s * sqrtf(0.5f * (1 - c->p)); buf[2 * n + 1] += s * sqrtf(0.5f * (1 + c->p));
+                c->spos += c->sstep;
+                continue;
+            }
             if (c->t >= 0.05f) { c->ringing = 0; continue; }
             float t = c->t;
             float env = fminf(1.0f, t / 0.0006f) * fminf(1.0f, (0.05f - t) / 0.005f);

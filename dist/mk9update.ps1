@@ -35,7 +35,9 @@
 # releases/latest answer (tag_name, assets[].name/size/browser_download_url as a
 # local path), used instead of the mod's GitHub release.
 
-param([string]$GameDir, [int]$WaitPid = 0, [string]$Installed = '', [string]$ModVersion = '')
+param([string]$GameDir, [int]$WaitPid = 0, [string]$Installed = '', [string]$ModVersion = '', [switch]$CheckOnly)
+# -CheckOnly: the player chose Updates "check and tell me" in the mod's F4 menu: a newer version is only reported
+# ("available X" in the status file, spoken by the mod), never downloaded or installed.
 
 $ErrorActionPreference = 'Stop'
 $headers = @{ 'User-Agent' = 'MK9Access-Updater' }      # generic UA, no personal data
@@ -132,7 +134,12 @@ function Get-Pending($c) {
             Log "check: $($c.Name) $($c.Installed) is current (latest $latest)"
             if (Test-Path -LiteralPath $croot) { Remove-Item -LiteralPath $croot -Recurse -Force -ErrorAction SilentlyContinue }
             # a stale "ready"/"failed" (installed some other way meanwhile) must not be spoken; "applied" is the mod's to clear
-            if ((Test-Path -LiteralPath $c.Status) -and ((Get-Content -LiteralPath $c.Status -Raw) -match '^(ready|failed) ')) { Remove-Item -LiteralPath $c.Status -Force }
+            if ((Test-Path -LiteralPath $c.Status) -and ((Get-Content -LiteralPath $c.Status -Raw) -match '^(ready|failed|available) ')) { Remove-Item -LiteralPath $c.Status -Force }
+            return $null
+        }
+        if ($CheckOnly -and -not $fresh) {
+            Log "check: $($c.Name) $latest is available (check only, not downloaded)"
+            Set-Status $c "available $latest"
             return $null
         }
         $pending = Join-Path $croot $latest

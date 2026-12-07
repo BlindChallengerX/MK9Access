@@ -1323,6 +1323,15 @@ static void read_fd(const ImT *fd, int n) {
     }
     const FdDone *d = &g_fdd[rival];
     int rec = d->startup == startup && d->total == total && total > 0 ? d->rec : -1;
+    char pm[96] = "";                                   /* "plus and minus only" (as MKX Access 1.1): "On block minus 3" */
+    for (int i = 0; i < n; i++) {
+        const char *s = fd[i].s;
+        if (is_number(s) && (s[0] == '+' || s[0] == '-') && i > 0 && !is_number(fd[i - 1].s) && !starts(fd[i - 1].s, "FRAME DATA")) {
+            const char *v = s + 1;
+            snprintf(pm, sizeof pm, "%s%.40s %s%.20s", rival ? "Opponent. " : "", fd[i - 1].s,
+                     !strcmp(v, "0") ? "" : s[0] == '-' ? "minus " : "plus ", v);
+        }
+    }
     for (int i = 0; i < n; i++) {
         const char *s = fd[i].s;
         if (rec >= 0 && i == last_num - 1) {                /* "Total" and its number -> "Recovery N" */
@@ -1353,8 +1362,8 @@ static void read_fd(const ImT *fd, int n) {
         strncat(out, s, sizeof out - strlen(out) - 1);
     }
     strcpy(g_fd_text, out);
-    if (flash && !g_fd_flash && g_fd_auto) {           /* asked for with Shift+F10: past the fight silence */
-        int was = speech_force(1); speak_utf8(out, 1); speech_force(was);
+    if (flash && !g_fd_flash && g_fd_auto && (g_fd_auto == 1 || pm[0])) {   /* asked for with Shift+F10: past the fight silence */
+        int was = speech_force(1); speak_utf8(g_fd_auto == 2 ? pm : out, 0); speech_force(was);   /* after the combo readout */
     }
     g_fd_flash = flash;
     g_fd_panel_t = GetTickCount();
@@ -1470,15 +1479,16 @@ int im_practice_record_on(void) { return g_ready && GetTickCount() - g_rec_panel
 /* in a Practice fight: the port's frame data panel is drawn there all the time */
 int im_practice_on(void) { return g_ready && GetTickCount() - g_fd_panel_t < 1500; }
 int im_fd_auto(void) { return g_fd_auto; }
-void im_fd_auto_set(int on) { g_fd_auto = on != 0; }
+void im_fd_auto_set(int mode) { g_fd_auto = mode < 0 || mode > 2 ? 1 : mode; }
 int im_practice_nothing_recorded(void) { return im_practice_record_on() && g_rec.mode == 1 && !g_rec.len[0]; }
 
 void im_frame_data_key(int shift) {
     if (!g_ready || GetTickCount() - g_fd_panel_t > 500) { speak(L"Frame data is only shown in Practice", 1); return; }
     if (shift) {
-        g_fd_auto = !g_fd_auto;
+        g_fd_auto = (g_fd_auto + 1) % 3;
         fset_save();
-        speak(g_fd_auto ? L"Frame data after every attack" : L"Frame data on F10 only", 1);
+        speak(g_fd_auto == 1 ? L"Frame data after every attack" : g_fd_auto == 2 ? L"Frame data: plus and minus only"
+                                                                             : L"Frame data on F10 only", 1);
         return;
     }
     speak_utf8(g_fd_text[0] ? g_fd_text : "No frame data yet", 1);

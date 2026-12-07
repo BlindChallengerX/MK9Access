@@ -9,6 +9,8 @@
  *   "ready X.Y.Z"    downloaded, installs on close  -> spoken once this session
  *   "applied X.Y.Z"  installed                      -> spoken at the next start
  *   "failed X.Y.Z R" the copy failed, left as it was (retried next close); R = inuse/denied/virus/disk/other
+ *   "available X.Y.Z" Updates is "check and tell me" (F4 menu, 2026-12-07 as MKX Access 1.1): found, not downloaded
+ * Updates "off" starts no script at all.
  * The port's own banner is off (mk9_update_check = false): mouse-only here.
  * MK9A_NOUPDATE=1 skips it (test bots).
  */
@@ -68,8 +70,8 @@ static void start_script(void) {
     }
     swprintf(cmd, 2048,
              L"\"%ls\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"%ls\" "
-             L"-GameDir \"%ls\" -WaitPid %lu%ls -ModVersion %hs",
-             ps, script, game, GetCurrentProcessId(), port, MOD_VERSION);
+             L"-GameDir \"%ls\" -WaitPid %lu%ls -ModVersion %hs%ls",
+             ps, script, game, GetCurrentProcessId(), port, MOD_VERSION, updates_mode() == 1 ? L" -CheckOnly" : L"");
     STARTUPINFOW si = { sizeof si };
     si.dwFlags = STARTF_USESHOWWINDOW;
     si.wShowWindow = SW_HIDE;
@@ -89,6 +91,7 @@ void update_init(void) {
     swprintf(g_mod_status_path, MAX_PATH, L"%lsmod_update_status.txt", g_mod_dir);
     g_started = GetTickCount();
     if (getenv("MK9A_NOUPDATE")) { g_ready_said = g_mod_ready_said = 1; return; }
+    if (updates_mode() == 2) { g_ready_said = g_mod_ready_said = 1; log_line("update: Updates is off, no check"); return; }
     start_script();
 }
 
@@ -122,6 +125,20 @@ void update_poll(void) {
     g_last_poll = now;
     if (now - g_started > 30 * 60 * 1000) { g_ready_said = g_mod_ready_said = 1; return; }   /* 30-minute download: stop */
     char word[32], ver[32];
+    if (!g_ready_said && read_status(g_status_path, word, sizeof word, ver, sizeof ver) && !strcmp(word, "available") &&
+        !(g_host && g_host->port_version && !strcmp(g_host->port_version, ver))) {
+        speakf(0, "Game update %s is available. To install it, set Updates in the F4 menu to install when the game closes, "
+               "then start the game again.", ver);
+        log_line("update: port %s available, told the player", ver);
+        g_ready_said = 1;
+    }
+    if (!g_mod_ready_said && read_status(g_mod_status_path, word, sizeof word, ver, sizeof ver) && !strcmp(word, "available") &&
+        strcmp(ver, MOD_VERSION)) {
+        speakf(0, "MK9 Access update %s is available. To install it, set Updates in the F4 menu to install when the game "
+               "closes, then start the game again.", ver);
+        log_line("update: mod %s available, told the player", ver);
+        g_mod_ready_said = 1;
+    }
     if (!g_ready_said && read_status(g_status_path, word, sizeof word, ver, sizeof ver) && !strcmp(word, "ready") &&
         !(g_host && g_host->port_version && !strcmp(g_host->port_version, ver))) {
         speakf(0, "Game update %s is ready. It installs when you close the game.", ver);
