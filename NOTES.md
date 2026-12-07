@@ -1422,3 +1422,8 @@ Not taken: MKX's Krypt navigation (different Krypt), Steam friends/invites, JAWS
 feedback sender, screen reader choice (Prism picks; possible follow-up).
 TBlaze's "MK1" packs don't say where the sounds come from (not made by his make_sounds.py); user decided 2026-12-07 to
 keep them in the release.
+
+## 1.0.29 released 2026-12-07
+The MKX Access 1.1 features (section above). Commit dbd205a, GitHub v1.0.29 (1555 files, Defender clean); a 1.0.28
+folder from the GitHub zip (dummy mk9.exe, -Installed 99.0.0) self-updated by a hand run (26 changed files, settings.txt
+kept, sound packs arrived). Zip recycled. Game folder on 1.0.29. Unheard.
