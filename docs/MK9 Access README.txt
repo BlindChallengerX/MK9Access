@@ -403,7 +403,12 @@ Right change it ("Preset 2"), Select keeps it and Back cancels.
 
 Test Your Might and Test Your Strike: a rising tone follows the meter, with a
 pip at the line you need. Pausing hushes the tone, and it stops if you leave
-the minigame from the pause menu. Test Your Sight works with heads, cups and
+the minigame from the pause menu. In Test Your Might the tone wobbles once you
+are above the line. In Test Your Strike the pip is the middle of the range to
+hold: inside the range the tone wobbles and a ding plays as you enter it, a
+tick when you drop under it, and a low buzz when you press too hard and go
+over it (it repeats while you stay over). After "Charged" the meter stops
+falling but presses still raise it, so stop pressing and pull a trigger. Test Your Sight works with heads, cups and
 skulls, 3, 5 or 7 of them: after they lift you hear where the eye is ("The eye
 is under the middle cup of 7"), then a tone follows that one as they shuffle.
 It moves from left to right and also rises in pitch to the right. When they

@@ -2,16 +2,23 @@
  * Test Your Might / Test Your Strike meters and Test Your Sight (Fight menu, also in the Challenge Tower).
  *
  * Meters (Flash, found 2026-11-20): the minigame clip resolves "meter.fill" and sets its frame every game
- * frame (Invoke gotoAndStop %d, about +23 per button press, -1 a frame). The target is a frame on the same
- * scale: Might "meter.pointPosition.gotoAndStop" (157 on Pine Boards; 161 at the trigger won, 75 lost),
- * Strike "meter.pointCell.gotoAndStop" (235, the middle of the band to hold). The meter runs from
- * "gotoAndPlay buildOn" on the minigame clip to "meter.fill.fill_loop.fill.gotoAndPlay lockIn" (Might,
- * trigger pressed or time up) / "... ready" (Strike, charged) / "gotoAndPlay buildOff".
+ * frame (Invoke gotoAndStop %d, about +15..+23 per button press, -1 a frame). Might's target is a frame on the
+ * same scale: "meter.pointPosition.gotoAndStop" (157 on Pine Boards; 161 at the trigger won, 75 lost).
+ * Strike sends "meter.pointCell.gotoAndStop" P and "meter.pointCell.Cell.gotoAndStop" C (the band's size).
+ * The band to hold is NOT around P: measured 2026-12-06 on tower 18 (P 235, C 131), 48 (262, 79) and 78 (272, 63)
+ * by holding the fill and reading Success/Failure at time up, the band runs from P - C to about P - 14
+ * (18: wins 115-209, losses 73 and 227+; 48: wins 188/231, loss 264; 78: wins 230/248, never charged at 262 or 196).
+ * Charging takes about 1.5 s inside it. After "ready" the fill stops falling but presses still raise it, and it must
+ * be inside when the strike lands (trigger press, or time up), so the cues carry on after Charged until
+ * "meter.pointCell.Cell.nav.gotoAndPlay trigger" (seen right after a Space press, and at time up).
+ * The meter runs from "gotoAndPlay buildOn" on the minigame clip to "meter.fill.fill_loop.fill.gotoAndPlay
+ * lockIn" (Might, trigger pressed or time up) / the Cell.nav trigger (Strike) / "gotoAndPlay buildOff".
  * Sound, one meaning per channel (spatial-audio-kit):
- *   steady tone, slot 3: pitch = the fill, 220 Hz empty, 440 Hz at the target, up to 880 Hz
+ *   steady tone, slot 3: pitch = the fill, 220 Hz empty, 440 Hz at the target (Strike: the band's middle), up to 880
  *   short reference pip at 440 Hz every 0.8 s: the target's pitch, match it (the user's gap-jump model)
- *   tremolo on the tone: above the marker (Might only; Strike's band glow stays "idle", match the pip there)
- *   rising ding: crossed above the marker; falling tick: dropped below it
+ *   tremolo on the tone: in the good zone (Might: above the marker; Strike: inside the band)
+ *   rising ding: entered the good zone; falling tick: dropped below it
+ *   Strike too hard: low buzz pair on going over the band, repeated while over it
  *   bright double ding + "Charged": Strike is charged, press the trigger
  *
  * Test Your Sight (3D, guest memory, found 2026-11-20 on the heads table; UE3 actor Location at +0xDC =
@@ -38,10 +45,15 @@ static float rdf(uint32_t a) { uint32_t u = g32(a); float f; memcpy(&f, &u, 4); 
 
 /* ---------------- meters ---------------- */
 static volatile uint32_t s_fill_h;
-static volatile int s_fill = -1, s_target = -1, s_strike, s_on, s_charged;
+static volatile int s_fill = -1, s_target = -1, s_cell, s_strike, s_on, s_charged;
 static volatile DWORD s_target_t, s_fill_t;
-static int s_above, s_was_on;
-static DWORD s_pip_t;
+static int s_above, s_was_on, s_over;
+static DWORD s_pip_t, s_over_t;
+
+/* Strike band in fill frames (see the header); a small margin inside the measured edges */
+#define STRIKE_TOP_GAP 16
+static int strike_lo(void) { return s_target - s_cell + 2; }
+static int strike_hi(void) { return s_target - STRIKE_TOP_GAP; }
 
 void mg_resolve(uint32_t holder, const char *path) {
     if (!strcmp(path, "meter.fill")) s_fill_h = holder;
@@ -52,10 +64,18 @@ void mg_invoke(uint32_t holder, const char *p, const char *arg) {
     if (s_fill_h && holder == s_fill_h && !strcmp(p, "gotoAndStop")) { s_fill = atoi(arg); s_fill_t = GetTickCount(); return; }
     if (strncmp(p, "meter", 5) && strcmp(p, "gotoAndPlay")) return;
     if (!strcmp(p, "meter.pointPosition.gotoAndStop")) { s_target = atoi(arg); s_strike = 0; s_target_t = GetTickCount(); }
-    else if (!strcmp(p, "meter.pointCell.gotoAndStop")) { s_target = atoi(arg); s_strike = 1; s_target_t = GetTickCount(); }
+    else if (!strcmp(p, "meter.pointCell.gotoAndStop")) { s_target = atoi(arg); s_strike = 1; s_cell = 0; s_target_t = GetTickCount(); }
+    else if (!strcmp(p, "meter.pointCell.Cell.gotoAndStop")) {
+        s_cell = atoi(arg);
+        log_line("minigame: strike band %d-%d (point %d, cell %d)", strike_lo(), strike_hi(), s_target, s_cell);
+    }
+    else if (!strcmp(p, "meter.pointCell.Cell.nav.gotoAndPlay") && s_strike && s_on) {
+        if (!_stricmp(arg, "trigger")) { s_on = 0; log_line("minigame: strike at %d, band %d-%d", s_fill, strike_lo(), strike_hi()); s_target = -1; }
+    }
     else if (!strcmp(p, "meter.fill.fill_loop.fill.gotoAndPlay")) {
-        if (!_stricmp(arg, "lockIn")) { s_on = 0; log_line("minigame: lock in at %d, target %d", s_fill, s_target); }
-        else if (!_stricmp(arg, "ready")) { s_charged = 1; s_on = 0; }
+        /* the meter is over: a later buildOn (the result and next screens use the same frame label) must not restart it */
+        if (!_stricmp(arg, "lockIn")) { s_on = 0; log_line("minigame: lock in at %d, target %d", s_fill, s_target); s_target = -1; }
+        else if (!_stricmp(arg, "ready")) { s_charged = 1; log_line("minigame: charged at %d", s_fill); }
     } else if (!strcmp(p, "gotoAndPlay")) {
         if (!_stricmp(arg, "buildOn") && s_target > 0 && GetTickCount() - s_target_t < 30000) { s_on = 1; s_charged = 0; s_fill = 0; s_fill_t = GetTickCount(); }
         else if (!_stricmp(arg, "buildOff")) s_on = 0;
@@ -74,24 +94,33 @@ static void meter_poll(void) {
     int stale = GetTickCount() - s_fill_t > 1000;
     if (s_on && GetTickCount() - s_fill_t > 20000) s_on = 0;
     if (!s_on || stale) {
-        if (s_was_on) { hum_set(SLOT_MG, 220, 0, 0, W_TRI); hum_trem(SLOT_MG, 0); s_was_on = 0; s_above = 0; log_line("minigame: meter tone off (%s)", s_on ? "no meter frames" : "ended"); }
+        if (s_was_on) { hum_set(SLOT_MG, 220, 0, 0, W_TRI); hum_trem(SLOT_MG, 0); s_was_on = 0; s_above = 0; s_over = 0; log_line("minigame: meter tone off (%s)", s_on ? "no meter frames" : "ended"); }
         return;
     }
     if (!s_was_on) log_line("minigame: meter tone on");
     s_was_on = 1;
-    float r = s_target > 0 && s_fill > 0 ? (float)s_fill / (float)s_target : 0;
+    DWORD now = GetTickCount();
+    /* Strike's band glow stays "idle" the whole time (checked 2026-11-20): the band comes from P and C instead. A
+     * band missing its Cell size (not seen) falls back to a 60-frame band under P. */
+    int strike_band = s_strike && s_target > 0;
+    int lo = strike_band ? (s_cell > 0 ? strike_lo() : s_target - 60) : 0, hi = strike_band ? strike_hi() : 0;
+    float mid = strike_band ? (lo + hi) * 0.5f : (float)s_target;
+    float r = mid > 0 && s_fill > 0 ? (float)s_fill / mid : 0;
     if (r > 2) r = 2;
     hum_set(SLOT_MG, 220.0f * powf(2.0f, r), 0.06f, 0, W_TRI);
-    /* Strike: the band's glow stays "idle" the whole time (checked 2026-11-20), so there is no in-band flag:
-     * the pitch matching the reference pip is the cue there. */
-    int good = !s_strike && r >= 1.0f;
+    int good = strike_band ? (s_fill >= lo && s_fill <= hi) : r >= 1.0f;
+    int over = strike_band && s_fill > hi;
     hum_trem(SLOT_MG, good ? 0.5f : 0);
-    if (!s_strike) {
-        if (good && !s_above) tone(660, 990, 0.08f, 0.09f, 0, W_SINE);
-        else if (!good && s_above) tone(330, 250, 0.06f, 0.06f, 0, W_SINE);
-    }
+    if (good && !s_above) tone(660, 990, 0.08f, 0.09f, 0, W_SINE);
+    else if (!good && s_above && !over) tone(330, 250, 0.06f, 0.06f, 0, W_SINE);
     s_above = good;
-    DWORD now = GetTickCount();
+    /* too hard: a low buzz pair at once, then every 0.4 s while still over the band */
+    if (over && (!s_over || now - s_over_t > 400)) {
+        if (!s_over) log_line("minigame: too hard, %d over the band top %d", s_fill, hi);
+        s_over_t = now;
+        tone(196, 196, 0.07f, 0.10f, 0, W_SQUARE); tone_at(0.10f, 175, 175, 0.07f, 0.10f, 0, W_SQUARE);
+    }
+    s_over = over;
     if (now - s_pip_t > 800) { s_pip_t = now; tone(440, 440, 0.04f, 0.035f, 0, W_SINE); }
 }
 

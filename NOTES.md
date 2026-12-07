@@ -105,7 +105,8 @@ Readers, in order of use:
 9. Minigames (src/minigame.c, see its header for all addresses and cue design): Test Your Might / Strike meter
    (meter.fill frame vs meter.pointPosition / pointCell target on the same scale; Might won at 161 and 231 with
    target 157, lost at 75) -> slot-3 tone 220 Hz empty / 440 at target / up to 880, 440 Hz pip every 0.8 s, Might:
-   tremolo + ding above the marker; Strike: "Charged" on fill_loop.fill ready (its band glow is always "idle").
+   tremolo + ding above the marker; Strike: "Charged" on fill_loop.fill ready. Strike band fixed 2026-12-06 (see
+   "Test Your Strike band"): the band is P - C .. P - 14, not around pointCell.
    [TestYour*] Material* -> "Break: Pine Boards". Test Your Sight: heads = class 0x820b4148 actors (Location +0xDC)
    at height 100.0 that lift >104 after Begin, eyeball = class 0x8249a188 at the start side of the right head,
    spotlight = class 0x82152140 made at the pick; heap scan 0x40000000-0x50000000 (16-byte stride, committed pages).
@@ -1348,3 +1349,23 @@ Not reproduced by the user or by bot: with NVDA awake, F4, menu arrows, Shift+F4
 spoke each reply (loopback recording, NVDA handles injected keys by default). A low-level hook holding each F4 down
 150 ms (a busy screen reader) still lost no 60 ms tap of 10 (GetAsyncKeyState polling is not the problem). Likely an
 old version on the reporter's side (1.0.20 and older could fail to install updates).
+
+## Test Your Strike band (report 2026-12-06: tower 78 "not working", no beep when the strike is too hard; deployed, unreleased)
+- 78 = Test Your Strike (Severed Heads) as Baraka (`test_your_strike_mission3`). The mod used meter.pointCell (P, 272)
+  as the target pitch, but that frame is above the band, so following the pip always lost. Same for 18 and 48.
+- The game also sends `meter.pointCell.Cell.gotoAndStop` C (band size): 18 = P 235 / C 131, 48 = 262 / 79,
+  78 = 272 / 63. Measured with tools/tower_strike.py (holds the fill at a level from the menudebug Invoke log, reads
+  Success/Failure at time up): band = P - C .. about P - 14. 18 won at 115/161/209, lost at 73/227/235/246;
+  48 won at 188/231, lost at 264; 78 won at 230/240/248, never charged at 196 or 262.
+- Charging takes ~1.5 s inside the band. After "ready" the fill stops falling, but presses still push it up, and the
+  fill must be inside at the strike (trigger press, or time up). Space (right trigger) strikes at once.
+  `meter.pointCell.Cell.nav.gotoAndPlay trigger` comes at the strike and at time up; Cell.midLeft/midRight/glow play
+  "trigger" when charged.
+- minigame.c now: band = P - C + 2 .. P - 16; tone 440 Hz at the band's middle (pip matches it), tremolo + rising
+  ding inside, falling tick when dropping under it, low square buzz pair (196/175 Hz) on going over it, repeated every
+  0.4 s while over; cues continue after Charged until the strike; s_target cleared at the end so a later buildOn on the
+  result screen can't restart the tone (was a 1 s blip).
+- Bot-verified on 78 (test saves): band 211-256 logged, "too hard" at 262/267, charged, trigger strike -> Success.
+  The Fight menu's Test Your Strike and 108/138/168 not run (same Flash; values come from the game). Unheard.
+- tower_strike.py LEVEL[,LEVEL...] [--notrigger] [--trig VK] [--back CARD]: a staircase of levels, 2.4 s each;
+  --back returns to the card (a Success moves the tower on to another challenge).
