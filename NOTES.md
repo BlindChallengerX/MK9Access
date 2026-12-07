@@ -1350,7 +1350,7 @@ spoke each reply (loopback recording, NVDA handles injected keys by default). A 
 150 ms (a busy screen reader) still lost no 60 ms tap of 10 (GetAsyncKeyState polling is not the problem). Likely an
 old version on the reporter's side (1.0.20 and older could fail to install updates).
 
-## Test Your Strike band (report 2026-12-06: tower 78 "not working", no beep when the strike is too hard; deployed, unreleased)
+## Test Your Strike band (report 2026-12-06: tower 78 "not working", no beep when the strike is too hard; released in 1.0.28)
 - 78 = Test Your Strike (Severed Heads) as Baraka (`test_your_strike_mission3`). The mod used meter.pointCell (P, 272)
   as the target pitch, but that frame is above the band, so following the pip always lost. Same for 18 and 48.
 - The game also sends `meter.pointCell.Cell.gotoAndStop` C (band size): 18 = P 235 / C 131, 48 = 262 / 79,
@@ -1369,3 +1369,8 @@ old version on the reporter's side (1.0.20 and older could fail to install updat
   The Fight menu's Test Your Strike and 108/138/168 not run (same Flash; values come from the game). Unheard.
 - tower_strike.py LEVEL[,LEVEL...] [--notrigger] [--trig VK] [--back CARD]: a staircase of levels, 2.4 s each;
   --back returns to the card (a Success moves the tower on to another challenge).
+
+## 1.0.28 released 2026-12-06
+Test Your Strike range + too-hard buzz (section above) and README lines. Commit 308152f, GitHub v1.0.28 (1535 files,
+Defender clean); a 1.0.27 folder from the GitHub zip (dummy mk9.exe, -Installed 99.0.0) self-updated by a hand run
+(4 changed files, settings.txt kept). Zip recycled. Game folder on 1.0.28. Unheard.
