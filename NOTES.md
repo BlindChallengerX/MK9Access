@@ -1451,3 +1451,8 @@ button each: FP left air, BP right air, FK left ground, BK right ground. One get
 - Bot from the cue log alone (no positions), pressing 0.30-0.50, 0.55-0.75 and 0.40-0.65 s after the cue: Success each
   time; a skipped 6th attacker: "5 of 15 defeated. Continue? Retry". Not heard by a person.
 - Test saves now have the tower open to 297. A win returns to the tower by itself; Down/Up take ~0.4 s a card.
+
+## 1.0.30 released 2026-12-20
+Challenge 101 (section above). Commit 9aa4b45, GitHub v1.0.30 (1555 files, Defender clean); a 1.0.29 folder from the
+GitHub zip (dummy mk9.exe, -Installed 99.0.0) self-updated from GitHub (5 changed files, settings.txt kept). Zip recycled.
+Game folder on 1.0.30, port 1.4.4 (starts, speaks). Unheard. The port is at 1.4.8 (2026-12-16); the mod is not tested on 1.4.5+.
