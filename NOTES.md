@@ -1427,3 +1427,27 @@ keep them in the release.
 The MKX Access 1.1 features (section above). Commit dbd205a, GitHub v1.0.29 (1555 files, Defender clean); a 1.0.28
 folder from the GitHub zip (dummy mk9.exe, -Installed 99.0.0) self-updated by a hand run (26 changed files, settings.txt
 kept, sound packs arrived). Zip recycled. Game folder on 1.0.29. Unheard.
+
+## Challenge 101 "Back To Back" (report 2026-12-20: "challenge 101 isn't accessible"; released in 1.0.30)
+Baraka and Mileena against 15 Tarkatans, one at a time, from the left (Mileena) or right (Baraka), by air or ground, one
+button each: FP left air, BP right air, FK left ground, BK right ground. One getting through = lost. src/backtoback.c.
+- The attacker is always the opponent's fighter: put at x 441 / -784 (action 0x460F, depth 0), runs in; a killed one
+  flies off with depth < -2, x still changing. Jumpers: action kind 0x20 from 0.87 s after they appear (x ~153 / -495),
+  landing 0.62 s later = lost. Runners reach you at 2.08 s.
+- An aerial answer must hit before the landing: pressed later than ~0.25 s after the jump is too late, so a cue at the
+  jump is no use. The script decides at 0.28 s (run of ~172): a jumper then has a script process of the challenge's own
+  script (back_to_back's, TowerBlock19) in function 0x14F, a runner has none. Right for every attacker seen (15 of 15
+  sampled, then every cue in 5 bot runs). Press windows: air 0.6-1.05 s after they appear, ground 0.5-1.6 s.
+- Script processes (useful for other challenges): pool of 0xE0-byte records, +0 stack (0 = free), +0x14 class word
+  0x82003CB0, +0x18 script object (the by-name lookup's r3), +0x24 function code address, +0x28 function number, +0x30
+  current code address. Script object +8 / +0x14 = its file name ("MKScript\\Tower.mko"). Found by mg_scan_class + the
+  record running the challenge's script with the most neighbours (single stray copies elsewhere).
+- Cues: air 880 -> 1760 Hz, ground 330 -> 196 Hz (triangle, 0.15 s, pan 0.9), about -14 dB peak against the clicks'
+  -21. Distance cue silent from a kill until the next attacker and during the help prompts. Prompts are read as "Baraka's
+  ground attack: back kick. ..." with their sound twice (the game's 4th sentence wrongly says "aerial").
+- Horde counter (practiceHUD NewCornerScore.Text / Total.Text): F6 says "5 of 15 defeated"; also with the lost menu.
+- A lost 101 never sends Failure (9 Ambushed! does, checked): "Continue? Retry" was silent (held as fight speech) with the cues running
+  under it. on_focus_event now holds the fight on that menu's title ([MsgBox] DoContinue, any language).
+- Bot from the cue log alone (no positions), pressing 0.30-0.50, 0.55-0.75 and 0.40-0.65 s after the cue: Success each
+  time; a skipped 6th attacker: "5 of 15 defeated. Continue? Retry". Not heard by a person.
+- Test saves now have the tower open to 297. A win returns to the tower by itself; Down/Up take ~0.4 s a card.

@@ -459,6 +459,15 @@ back to normal, which gives two soft rising notes. Challenge 219, Red Light
 Green Light: the same sounds while Cyrax is red, when your hits would hurt
 you instead. The first times, the mod also says it in words.
 
+Challenge 101, Back To Back: 15 Tarkatans come one at a time, from the left or
+the right, and none may get through. A quick note gliding up means the attacker
+will come through the air, a low note gliding down means along the ground, and
+you hear it on the side they come from. Press as soon as you hear it: front
+punch for left air, back punch for right air, front kick for left ground, back
+kick for right ground. The four help prompts before it starts read each button
+and play its sound. F6 says how many you have defeated, and if one gets through
+the count is read with the "Continue? Retry" menu.
+
 Falling hazards (51 Rain Of Ice, 100 Meteor Kombat, 212 Total Chaos, 242 The
 Shokan Inquisition, 262 Brother On Brother, 297 Lock On!): when ice, a
 fireball, a rock or a missile falls, a whistle plays from where it will land,

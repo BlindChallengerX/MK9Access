@@ -395,3 +395,6 @@ Online session over. The online window is open, and the game ignores the control
 %s tab	pestaña %s
 %s tab, %d of %d, open	pestaña %s, %d de %d, abierta
 Main menu	Menú principal
+# Challenge 101 Back To Back, horde challenges
+Sounds: a rising note is an attacker in the air, a low falling note is one on the ground, each from their side. Press as soon as you hear it.	Sonidos: una nota que sube es un atacante en el aire, una nota grave que baja es uno en el suelo, cada una desde su lado. Pulsa en cuanto la oigas.
+%d of %d defeated	%d de %d derrotados

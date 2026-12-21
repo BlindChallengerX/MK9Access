@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "rex_mod.h"
 
-#define MOD_VERSION "1.0.29"
+#define MOD_VERSION "1.0.30"
 
 extern wchar_t g_game_dir[MAX_PATH];   /* folder of mk9.exe, with trailing backslash */
 extern wchar_t g_mod_dir[MAX_PATH];    /* g_game_dir + "MK9Access\" */
@@ -195,6 +195,13 @@ void tower_qte_success(void);           /* a button prompt was answered right: c
 void light_poll(float mx, float ox, float vol);
 void light_quiet(void);
 int mg_scan_class(uint32_t vt, uint32_t *out, int max);   /* every object of class vt in the guest heap (minigame.c) */
+/* backtoback.c: Challenge Tower 101 "Back To Back": each attacker's side and height as they come */
+void b2b_lookup(const char *name, uint32_t script);
+void b2b_reset(void);
+int  b2b_on(void);
+void b2b_demo(int prompt);
+void b2b_poll(uint32_t actor, uint32_t action, float mx, float vol);
+int  b2b_attacker_gone(void);
 void hazard_lookup(const char *name);     /* hazard.c: falling hazards in tower challenges */
 void hazard_reset(void);
 void hazard_poll(float mx, float hp, float vol);
@@ -212,6 +219,7 @@ void fight_key(int vk, int shift, int ctrl);
 int fight_winner_name(char *out, size_t cap);
 
 /* menu.c: the game's own menus (Localize hook) */
+int horde_count(int *n, int *total);     /* a horde challenge's counter on screen: defeated so far, of how many */
 int menu_local_versus(void);           /* a local 2-player Versus Mode match was chosen */
 int krypt_key(int vk, int shift);      /* menu.c: F4 in the Krypt; 0 when not in the Krypt */
 void fatality_init(void);

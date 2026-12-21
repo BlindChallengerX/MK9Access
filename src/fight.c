@@ -800,11 +800,13 @@ void fight_poll(void) {
     float spans[2] = { screen_pan(me.x, me.x, op.x), screen_pan(op.x, me.x, op.x) };
     if (op.z > 40) s_air = 1; else if (op.z < 25) s_air = 0;
     float vol = k_vol[s_vol];
-    if (s_cue == CUE_HUM) {
+    b2b_poll(g32(op.obj + 8), g32(op.obj + O_ACTION), me.x, vol);    /* Challenge Tower 101 only (backtoback.c) */
+    if (b2b_attacker_gone()) { hum_set(0, 110, 0, 0, W_SOFT); hum_trem(0, 0); click_set(0, 0, 0, 700); }
+    else if (s_cue == CUE_HUM) {
         hum_set(0, 110.0f * powf(3.0f, k), (0.035f + 0.065f * k) * vol, cpan, W_SOFT);
         hum_trem(0, s_air ? 0.6f : 0);
     } else { hum_set(0, 110, 0, 0, W_SOFT); hum_trem(0, 0); }
-    if (s_cue == CUE_CLICKS || k_cue_file[s_cue]) {
+    if (!b2b_attacker_gone() && (s_cue == CUE_CLICKS || k_cue_file[s_cue])) {
         /* 450 ms between ticks far away down to 85 ms touching: equal steps in ratio, so each step closer is
          * heard as the same speed-up; level rises a little with it */
         cue_sample();
@@ -849,6 +851,8 @@ void fight_key(int vk, int shift, int ctrl) {
         fighter_name(ms, a, sizeof a); fighter_name(1 - ms, b, sizeof b);
         { char ma[32], mb[32], pa[80] = "", pb[80] = ""; meter_words(ms, ma, sizeof ma); meter_words(1 - ms, mb, sizeof mb);
           if (tag_match()) { tag_partner_words(ms, pa, sizeof pa); tag_partner_words(1 - ms, pb, sizeof pb); }
+          int hn, ht;
+          if (horde_count(&hn, &ht)) { speakf(1, "%d of %d defeated. %s %d percent.", hn, ht, a, (int)lroundf(clampf(me.hp, 0, 1) * 100)); return; }
           speakf(1, "%s %d percent%s%s. %s %d percent%s%s.", a, (int)lroundf(clampf(me.hp, 0, 1) * 100), pa, ma,
                  b, (int)lroundf(clampf(op.hp, 0, 1) * 100), pb, mb); }
         break;

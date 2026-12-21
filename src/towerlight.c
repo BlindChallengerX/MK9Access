@@ -86,6 +86,7 @@ void light_lookup(const char *name, uint32_t script) {
      * ("pulling_my_strings"); its prompt functions (p_pulling_my_strings_qte) are called directly. */
     if (!_strnicmp(name, "pulling_my_strings", 18) || !_strnicmp(name, "puppet_master", 13)) { s_qte = 1; s_qte_n = 0; }
     hazard_lookup(name);
+    b2b_lookup(name, script);
     /* opponent states only seen on screen (tower_state_poll) */
     if (!strcmp(name, "together_forever")) s_state = ST_SMOKE_RED;
     if (!strcmp(name, "redlight_greenlight")) s_state = ST_CYRAX_RED;
@@ -93,7 +94,7 @@ void light_lookup(const char *name, uint32_t script) {
 }
 
 /* a menu came up (tower card, main menu): whatever challenge ran is over */
-void light_reset(void) { s_script = 0; s_kind = 0; s_qte = 0; s_state = ST_NONE; s_state_script = 0; hazard_reset(); }
+void light_reset(void) { s_script = 0; s_kind = 0; s_qte = 0; s_state = ST_NONE; s_state_script = 0; hazard_reset(); b2b_reset(); }
 
 int tower_qte(void) { return s_qte; }
 

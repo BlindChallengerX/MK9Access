@@ -262,6 +262,10 @@ static DWORD g_long_settext_t;
 static char g_lad_rounds[32], g_lad_matches[32];   /* Ladder screen: rounds / matches lost */
 static int g_lad_stage;                 /* Ladder screen: "ladder_main" gotoAndPlay "stage<N>" = fight N next */
 
+/* The counter of a horde challenge ("6 / 15" at the bottom of the screen), from its load until the next one. */
+static volatile int g_horde_n, g_horde_total;
+static uint32_t g_horde_hn, g_horde_ht;      /* their text fields: pointed at once, long before the last kill (g_hold forgets) */
+
 static void h_settext(PPCContext *ctx, uint8_t *base) {
     uint32_t h = (uint32_t)ctx->r3;
     char t[256]; gstr((uint32_t)ctx->r4, t, sizeof t);
@@ -278,6 +282,8 @@ static void h_settext(PPCContext *ctx, uint8_t *base) {
         snprintf(prev, sizeof prev, "%.31s", t);
         if (strlen(t) >= 20) { snprintf(g_long_settext, sizeof g_long_settext, "%s", t); g_long_settext_t = GetTickCount(); }
     }
+    if (h == g_horde_hn && t[0]) g_horde_n = atoi(t);
+    if (h == g_horde_ht && t[0]) g_horde_total = atoi(t);
     fatality_input_settext(h, t);        /* Fatality Tutorial: detect the fatality being performed */
     InterlockedIncrement(&g_inflight);
     EnterCriticalSection(&g_clock);
@@ -305,6 +311,8 @@ static void h_resolve(PPCContext *ctx, uint8_t *base) {
     uint32_t h = (uint32_t)ctx->r3, parent = (uint32_t)ctx->r4;
     char p[96]; gstr((uint32_t)ctx->r5, p, sizeof p);
     if (g_debug) log_line("RESOLVE %08x = %08x . %s", h, parent, p);
+    if (!strcmp(p, "NewCornerScore.Text")) g_horde_hn = h; else if (h == g_horde_hn) g_horde_hn = 0;
+    if (!strcmp(p, "Total.Text")) g_horde_ht = h; else if (h == g_horde_ht) g_horde_ht = 0;
     InterlockedIncrement(&g_inflight);
     EnterCriticalSection(&g_clock);
     int slot = -1;
@@ -777,6 +785,7 @@ static DWORD g_tower_evt_t;            /* last Challenge Tower card event: the t
  * the game looks them up too, and "Damage Boost" or "Blocking Disabled" out of nowhere
  * is noise. Cleared when the main menu list is built ([MainMenu] ChallengeTower). */
 static int g_tower_session;
+int horde_count(int *n, int *total) { *n = g_horde_n; *total = g_horde_total; return g_tower_session && g_horde_total > 0; }
 static char g_task_list[400];          /* a tower task list being built, said whole once it settles */
 static int g_task_zero;
 static DWORD g_task_t;
@@ -1821,13 +1830,55 @@ static void on_focus_event(FocusEv *e) {
     char val[16] = "";
     if (v) snprintf(val, sizeof val, ", %d", *v);
     snprintf(msg, sizeof msg, title[0] ? "%s. %s%s" : "%s%s%s", title, a, val);
+    /* 101 Back To Back lost goes straight to "Continue? Retry" with no Failure result before it:
+     * the menu was held back as live-fight speech, and the cues ran on under it. */
+    if (title[0] && fight_quiet()) {
+        const char *dc = loc_get("MsgBox", "DoContinue");
+        char ct[64] = ""; if (dc) tidy(dc, ct, sizeof ct);
+        if (!_stricmp(title, ct[0] ? ct : "Continue?")) {
+            int hn, ht;
+            fight_hold();
+            if (horde_count(&hn, &ht)) {
+                char pre[48]; snprintf(pre, sizeof pre, "%d of %d defeated. ", hn, ht);
+                size_t pl = strlen(pre), ml = strlen(msg);
+                if (pl + ml < sizeof msg) { memmove(msg + pl, msg, ml + 1); memcpy(msg, pre, pl); }
+            }
+        }
+    }
     say(msg, NULL);
     snprintf(g_focus_label, sizeof g_focus_label, "%s", a);
 }
 
+/* 101 Back To Back: four help prompts before it starts, each a button name, its button and a sentence. Said with the
+ * button next to the attack, and with the sound that attacker makes (backtoback.c). The game's fourth sentence says
+ * "aerial" for the ground attack (its button name is right), so that word is put right in English and the sentence
+ * left out in other languages. */
+static int b2b_prompt(LocCall *g, int n) {
+    int num = 0;
+    char name[128] = "", line[300] = "", inp[96] = "", msg[900];
+    for (int i = 0; i < n; i++) {
+        if (!_stricmp(g[i].sec, "TutorialMissions") && g[i].val[0] == '[') ml_spoken(g[i].val, inp, sizeof inp);
+        if (_strnicmp(g[i].key, "BACK_TO_BACK_HELP_", 18)) continue;
+        num = atoi(g[i].key + 18);
+        tidy(g[i].val, ends_with(g[i].key, "_BUTTON") ? name : line, ends_with(g[i].key, "_BUTTON") ? sizeof name : sizeof line);
+    }
+    if (num < 1 || num > 4 || !name[0] || !inp[0]) return 0;
+    if (num == 4) {
+        char *p = strstr(line, "aerial");
+        if (p) memcpy(p, "ground", 6); else line[0] = 0;
+    }
+    static int told;
+    const char *hint = "";
+    if (!told) { told = 1; hint = " Sounds: a rising note is an attacker in the air, a low falling note is one on the ground, each from their side. Press as soon as you hear it."; }
+    snprintf(msg, sizeof msg, "%s: %s. %s%s", name, inp, line, hint);
+    b2b_demo(num);
+    int was = speech_force(1); say(msg, NULL); speech_force(was);
+    return 1;
+}
+
 static void on_group(LocCall *g, int n) {
     /* a fight or challenge loading: the cues may come back (fight.c holds them after a challenge result) */
-    for (int i = 0; i < n; i++) if (!_stricmp(g[i].key, "LOADING")) { fight_resume(); break; }
+    for (int i = 0; i < n; i++) if (!_stricmp(g[i].key, "LOADING")) { fight_resume(); g_horde_n = g_horde_total = 0; break; }
     for (int i = 0; i < n; i++) if (ending_section(g[i].sec)) { fight_ending(g[i].sec); break; }
     for (int i = 0; i < n; i++) if (!_stricmp(g[i].key, "PressStartXbox")) { keys_focus_kick("title"); break; }
     DWORD now = GetTickCount();
@@ -2030,6 +2081,7 @@ static void on_group(LocCall *g, int n) {
         if ((tm || icons) && !g_tower_session && !in_menu) return;   /* not in the Challenge Tower: not ours to say */
         if ((tm || icons) && !in_menu) {
             char text[1400] = "", inp[300] = "";
+            if (b2b_prompt(g, n)) return;
             for (int i = 0; i < n; i++) {
                 char t[700] = "";
                 if (!_stricmp(g[i].sec, "TutorialMissions")) {
